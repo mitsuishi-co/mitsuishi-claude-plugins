@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PreToolUse（Skill）と UserPromptSubmit
-#   gstack の段（/review・/cso・/autoplan・/qa・/design-review）を呼ぶ瞬間に、その段の社内の決まりを 1〜2 行添える
+#   gstack の段（/review・/autoplan・/qa・/design-review）を呼ぶ瞬間に、その段の社内の決まりを 1〜2 行添える
 #   （ワークフロー規則はセッション開始時に注入するだけなので、長いセッションで抜けるため）
 #   PreToolUse: tool_input.skill（gstack:review のような接頭辞・先頭の / は外し、小文字にして見る）
 #     MITSUISHI-SKILL-001: gstack-upgrade は止める（gstack は固定の版を使う。更新はプラグインが自動で行う）
@@ -125,7 +125,7 @@ lower "$NAME"; NAME="$REPLY"
 MSG=""
 case "$NAME" in
   review) MSG="社内の決まり: 業務面の声は mitsuishi-dev:outside-voice、2 つ目の声は組み込みの /code-review を必ず回す。" ;;
-  cso) MSG="社内の決まり: 公式プラグイン claude-security のスキャン（claude-security スキル）を添える。" ;;
+  claude-security) MSG="社内の決まり: 権限・認証・ファイル・外部入力の差分を点検する。Codex や社外に送る AI レビューは使わない。" ;;
   autoplan) MSG="社内の決まり: 外部レビューの段は mitsuishi-dev:outside-voice。画面があるプランは /plan-design-review を省かない。実装は mitsuishi-dev:executor（画面は mitsuishi-dev:ui-executor）。" ;;
   qa|design-review) MSG="社内の決まり: 見つけた不具合の修正は実行役（画面は mitsuishi-dev:ui-executor）に回す。" ;;
   gstack-upgrade)

@@ -31,7 +31,7 @@
 ## 4a. 既定と宣言（2.5.0。利用者の決定 2026-11-10。「全部が遅い」という声を受けて既定を反対にした）
 
 - **社内の決まりは既定で無効**。何も言わないセッションでは、ワークフロー規則（SKILL.md・MODELS.md）を注入せず、メインのコード編集を止めず（`MITSUISHI-EDIT-001` は効かない）、gstack の段の決まりの文も出さない。CLAUDE.md などに社内の決まりに従うとあっても、宣言が無ければ既定で進める（session-start の既定の文に書く。利用者には CLAUDE.md を「宣言したときだけ」に直すよう README で頼む）
-- **宣言で有効にする**: UserPromptSubmit で、プロンプトの先頭の語（前後の空白・BOM を除き、空白・全角の空白・`\` で切る。大文字小文字は区別しない）が `/mitsuishi-dev:workflow` か `/workflow` なら、印 `~/.claude/mitsuishi-dev/full/<session_id>` を置き（`light/<session_id>` は消す）、`additionalContext` で添える。添えるのは、先頭の「このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（/cso）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light」・「フックの状態ファイルを作る・消す操作で決まりを外さない（外すのは利用者の /mitsuishi-dev:light だけ）」・案内 3 行・MODELS.md だけ（SKILL.md の本文は Claude Code がスキルとして読み込むので、二重に入れない）。SKILL.md の本文も、宣言されたら最初の依頼から工程を自動で回すと読める書き方にする。以後そのセッションでは `MITSUISHI-EDIT-001` と段の決まりの文が効く
+- **宣言で有効にする**: UserPromptSubmit で、プロンプトの先頭の語（前後の空白・BOM を除き、空白・全角の空白・`\` で切る。大文字小文字は区別しない）が `/mitsuishi-dev:workflow` か `/workflow` なら、印 `~/.claude/mitsuishi-dev/full/<session_id>` を置き（`light/<session_id>` は消す）、`additionalContext` で添える。添えるのは、先頭の「このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（セキュリティの点検: claude-security）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light」・「フックの状態ファイルを作る・消す操作で決まりを外さない（外すのは利用者の /mitsuishi-dev:light だけ）」・案内 3 行・MODELS.md だけ（SKILL.md の本文は Claude Code がスキルとして読み込むので、二重に入れない）。SKILL.md の本文も、宣言されたら最初の依頼から工程を自動で回すと読める書き方にする。以後そのセッションでは `MITSUISHI-EDIT-001` と段の決まりの文が効く
 - **戻す**: 先頭の語が `/mitsuishi-dev:light` か `/light` なら `full/<session_id>` を消し（既定が有効なら `light/<session_id>` を置き）、1 行で知らせる
 - **利用者に状態を見せる**: 宣言・戻し・compact・clear の後に有効のまま注入し直したときは、`systemMessage` で 1 行出す（「社内の決まり: 有効（/mitsuishi-dev:light で戻す）」「社内の決まり: 無効に戻した」）。session-start で gstack の失敗・注意の 1 行と同時なら改行でつなぐ
 - 案内の正は `/mitsuishi-dev:workflow`・`/mitsuishi-dev:light`。短い形 `/workflow`・`/light` は「他に同名のスキルが無ければ使える」と添える程度にする
@@ -64,7 +64,7 @@
 3. **advisor 以外への最上位モデルの指定**（`MITSUISHI-AGENT-002`）: `model` が MODELS.md の `TOP_ALIASES`（別名の完全一致）か `TOP_PREFIXES`（正式名の前方一致）に当たれば止める。`model` を省いたときは、subagent_type のエージェント定義（プロジェクトの `.claude/agents/`（cwd から git のルートまで上って探す。BOM 付きも読む）・`~/.claude/agents/`（サブフォルダも）・`~/.claude/plugins/` の下の各プラグインの `agents/`）から、frontmatter の `name:` が一致するもの（名前空間つきならそのプラグインのもの）を探し、`model` を同じ表で照合する（YAML のコメント・引用符は取り除く）。advisor として通すのは、名前が `advisor` か `mitsuishi-dev:advisor` のものだけ
 
 添えるもの（2.4.4 で追加。`hooks/skill-reminder`。止めるのは gstack-upgrade だけ。宣言と戻し〔4a〕も行う）:
-4. **gstack の段の決まりを添える**（宣言したセッション〔4a〕だけ）: PreToolUse（`Skill`）の `tool_input.skill`（`gstack:review` のような接頭辞・先頭の `/` は外し、小文字で見る）と、UserPromptSubmit のプロンプトの先頭の語（前後の空白・BOM を除き、空白・全角の空白・`\` で切る）が、`review`（業務面の声は `mitsuishi-dev:outside-voice`、2 つ目の声は組み込みの `/code-review`）・`cso`（`claude-security` を添える）・`autoplan`（外部レビューは `outside-voice`、画面があれば `/plan-design-review`、実装は `executor`・画面は `ui-executor`）・`qa`・`design-review`（修正は実行役へ）なら、その決まりを `additionalContext` で 1〜2 行添える。ワークフロー規則はセッション開始時に注入するだけで、長いセッションで抜けるため。実行役の中でも区別しない
+4. **gstack の段の決まりを添える**（宣言したセッション〔4a〕だけ）: PreToolUse（`Skill`）の `tool_input.skill`（`gstack:review` のような接頭辞・先頭の `/` は外し、小文字で見る）と、UserPromptSubmit のプロンプトの先頭の語（前後の空白・BOM を除き、空白・全角の空白・`\` で切る）が、`review`（業務面の声は `mitsuishi-dev:outside-voice`、2 つ目の声は組み込みの `/code-review`）・`claude-security`（点検の決まりを添える）・`autoplan`（外部レビューは `outside-voice`、画面があれば `/plan-design-review`、実装は `executor`・画面は `ui-executor`）・`qa`・`design-review`（修正は実行役へ）なら、その決まりを `additionalContext` で 1〜2 行添える。ワークフロー規則はセッション開始時に注入するだけで、長いセッションで抜けるため。実行役の中でも区別しない
 5. **gstack-upgrade を止める**（`MITSUISHI-SKILL-001`）: Skill の `gstack-upgrade` は拒否する（gstack は固定の版を使い、更新はプラグインが自動で行う）。プロンプトの `/gstack-upgrade` は止めず、「実行しない」決まりを添えるだけ
    - それ以外・壊れた入力・awk が無いときは何も出さない（作業を止めない）
 
@@ -133,12 +133,13 @@ git の判定: 対象ファイルのパスの `\` を `/` に直し、存在す�
 
 ## 8. 工程
 
-- 流れは gstack: `/autoplan` → 実装（executor、画面は ui-executor）→ `/review` → `/cso` → `/qa`（修正まで）→ `/design-review`（画面の差分があれば必ず）
+- 流れは gstack: `/autoplan` → 実装（executor、画面は ui-executor）→ `/review` → セキュリティの点検（`claude-security`）→ `/qa`（修正まで）→ `/design-review`（画面の差分があれば必ず）
 - メインは実行役の報告を 2 段で検収する: ①仕様どおりか ②コードの質（実行役のテスト・実行の出力も見る）
 - Superpowers は工程と重ならない作法だけ。使う = `test-driven-development`・`systematic-debugging`・`verification-before-completion`・`receiving-code-review`。使わない = `writing-plans`・`executing-plans`・`brainstorming`・`subagent-driven-development` の実行の仕組み・`using-git-worktrees`・`dispatching-parallel-agents`。Superpowers の促しよりこの一覧を優先する
 - 軽微な修正（2 行以内の Edit）は設計の工程を省いてよいが、`/review` は必ず回す
 - フロントエンド: `/autoplan` のデザインレビューを省かない。画面は ui-executor。リポジトリに UI の標準があればそちらを優先する
-- 外部レビュー: `/autoplan` の外部レビューの段と `/review` の業務面の声 = outside-voice。`/review` の 2 つ目の声 = Claude Code 組み込みの `/code-review`。権限・認証・外部入力の差分では `/cso` に `claude-security` を添える。Codex と、ソースを社外に送る他社の AI レビューは使わない
+- 外部レビュー: `/autoplan` の外部レビューの段と `/review` の業務面の声 = outside-voice。`/review` の 2 つ目の声 = Claude Code 組み込みの `/code-review`。権限・認証・外部入力の差分のセキュリティの点検は `claude-security`（gstack の `/cso` は上流で削除）。Codex と、ソースを社外に送る他社の AI レビューは使わない
+- gstack の上流が `/cso` を削除したため、工程 4 を `claude-security` の点検に置き換えた（利用者の決定 2026-12-03、2.5.23）。skill-reminder は `claude-security`（接頭辞付きも）を呼ぶ瞬間に点検の決まりを添える
 - gstack の設定は `codex_reviews: disabled`・`telemetry: off`・`auto_upgrade: false`（6 の固定のため）にそろえる
 
 ## 9. 公開リポジトリ

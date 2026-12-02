@@ -8,7 +8,7 @@
 
 - **社内の決まりは既定で無効**です（2.5.0 から）。何も言わなければ、メインが直接コードを直してよく、実行役への委譲や gstack の工程も省いて進みます。セッション開始時に入るのは「既定で無効」の案内と gstack の状態の数行だけです
 - **CLAUDE.md に「mitsuishi-dev の決まりに従う」と書いている人は、「宣言したとき（`/mitsuishi-dev:workflow`）だけ従う」に直してください**（宣言が無ければ、CLAUDE.md にあっても既定〔無効〕で進みます）
-- **社内の決まりで進めたいときは、プロンプトの先頭に `/mitsuishi-dev:workflow` と打ちます**（宣言。他に同名のスキルが無ければ短い形 `/workflow` でも可）。そのセッションだけ社内の決まりが入り、依頼の作業を `/autoplan` → 実行役で実装 → `/review` →（`/cso`）→ `/qa` →（`/design-review`）まで聞かずに回します。メインのコード編集は `MITSUISHI-EDIT-001` で止まり、gstack の段を呼ぶとその段の決まりが添えられます。画面に「社内の決まり: 有効（/mitsuishi-dev:light で戻す）」と 1 行出ます。会話の要約（compact）の後も続きます
+- **社内の決まりで進めたいときは、プロンプトの先頭に `/mitsuishi-dev:workflow` と打ちます**（宣言。他に同名のスキルが無ければ短い形 `/workflow` でも可）。そのセッションだけ社内の決まりが入り、依頼の作業を `/autoplan` → 実行役で実装 → `/review` →（セキュリティの点検: `claude-security`）→ `/qa` →（`/design-review`）まで聞かずに回します。メインのコード編集は `MITSUISHI-EDIT-001` で止まり、gstack の段を呼ぶとその段の決まりが添えられます。画面に「社内の決まり: 有効（/mitsuishi-dev:light で戻す）」と 1 行出ます。会話の要約（compact）の後も続きます
 - **戻すときは `/mitsuishi-dev:light`**（他に同名のスキルが無ければ `/light` でも可）と打ちます。画面に「社内の決まり: 無効に戻した」と出ます。切り替えはプロンプトの先頭のコマンドだけで判定します（文中の語では切り替えません）
 - 宣言の有無に関係なく常に止まるもの: Claude の設定・エージェント定義の編集（`MITSUISHI-EDIT-002`）・実行役からの再委託（`MITSUISHI-AGENT-001`）・advisor 以外への最上位モデルの指定（`MITSUISHI-AGENT-002`）・`gstack-upgrade`（`MITSUISHI-SKILL-001`）。gstack の裏の導入・更新も既定で動きます
 - 宣言はセッション（session_id）ごとです（印は PC の中の `~/.claude/mitsuishi-dev/full/<session_id>`。30 日を超えた印は次に印を置くときに片付けます）。新しいセッションでは既定に戻ります。**`/clear` や resume（再開）の後は宣言し直してください**（session_id が変わると印が引き継がれません。変わるかどうかは確かめていません）
@@ -58,7 +58,7 @@
   - エージェント `executor`（実行役）・`ui-executor`（画面専用の実行役、起動時に frontend-design を読み込む）・`advisor`（相談役）・`outside-voice`（外部レビュー役）
   - 社内の決まり（ワークフロー規則の注入・メインのコード編集の止め・段の決まりの文）は既定で無効で、`/mitsuishi-dev:workflow` と宣言したセッションだけ有効（`/mitsuishi-dev:light` で戻す）
   - フックで止めるのは、メインのコード編集（宣言したセッションだけ）・メインによる Claude の設定とエージェント定義の編集・実行役からの再委託・advisor 以外への最上位モデルの指定・`gstack-upgrade` のスキルの起動だけ（下の「フックに止められたとき」）。フックは促しであり仕切りではない（Bash・PowerShell 経由の書き換え、2 行 Edit の連打、model を定義にも持たない起動は止めない）
-  - 宣言したセッションで `/review`・`/cso`・`/autoplan`・`/qa`・`/design-review` を呼ぶ瞬間（Skill の起動・プロンプト先頭のスラッシュコマンド）に、その段の社内の決まりを 1〜2 行添える。`/gstack-upgrade` は止める（`MITSUISHI-SKILL-001`）
+  - 宣言したセッションで `/review`・`/autoplan`・`/qa`・`/design-review` を呼ぶ瞬間（Skill の起動・プロンプト先頭のスラッシュコマンド）に、その段の社内の決まりを 1〜2 行添える。`/gstack-upgrade` は止める（`MITSUISHI-SKILL-001`）
   - セッション開始時に、既定は「社内の決まりは既定で無効」の案内と gstack の状態だけを、社内の決まりが有効なセッション（compact の後・管理者が既定を有効にしたとき）はワークフロー規則と `MODELS.md` と gstack の状態を注入し、どのフォルダで始めても（git があれば）gstack の導入・毎日の更新を裏で行う（セッションは待たない）
 - **superpowers**（`obra/superpowers` の固定の sha の写しを `plugins/superpowers/` に同梱し、相対パスで配る。中身は書き換えない）
   - 使うのは `test-driven-development`・`systematic-debugging`・`verification-before-completion`・`receiving-code-review` の 4 つだけ

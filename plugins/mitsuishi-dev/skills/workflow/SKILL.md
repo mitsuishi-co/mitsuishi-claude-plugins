@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: 社内標準の開発ワークフロー（既定は無効。利用者が /mitsuishi-dev:workflow と宣言したセッションだけ有効にする社内の決まり）。宣言されたら最初の依頼から gstack の工程（/autoplan → 実行役で実装 → /review → /cso → /qa → /design-review）を聞かずに最後まで回す。メイン（プランナー）と実行役（サブエージェント）の分担、モデルの使い分け、画面は ui-executor、外部レビューの役割分担、Superpowers の使いどころ、更新の仕組みを定める。
+description: 社内標準の開発ワークフロー（既定は無効。利用者が /mitsuishi-dev:workflow と宣言したセッションだけ有効にする社内の決まり）。宣言されたら最初の依頼から gstack の工程（/autoplan → 実行役で実装 → /review → セキュリティの点検（claude-security）→ /qa → /design-review）を聞かずに最後まで回す。メイン（プランナー）と実行役（サブエージェント）の分担、モデルの使い分け、画面は ui-executor、外部レビューの役割分担、Superpowers の使いどころ、更新の仕組みを定める。
 disable-model-invocation: true
 ---
 
@@ -39,13 +39,13 @@ disable-model-invocation: true
 1. `/autoplan` — 計画とレビュー（CEO・設計・技術）。業務の基礎はユーザーと決め、そこから先は回すか聞かずに進める
 2. 実装 — `executor` に委任する。画面を作る・変えるときは `ui-executor` に委任する（下の「フロントエンド」）
 3. `/review` — 差分のレビュー。業務面の声は `outside-voice`、2 つ目の声は Claude Code 組み込みの `/code-review`
-4. `/cso` — 権限・認証・ファイル・外部入力に触れる差分があるとき。公式プラグイン `claude-security` を添える
+4. セキュリティの点検 — 権限・認証・ファイル・外部入力に触れる差分があるとき。公式プラグイン `claude-security`（`/claude-security`）で点検する（gstack の `/cso` は上流で削除された）
 5. `/qa` — 動かして確かめ、見つけた不具合は修正まで行う（修正は実行役に委任）
 6. `/design-review` — 画面の差分があれば必ず
 
 - gstack が途中で止まっても手作業の代用に切り替えない。エラーが示す直し方か、フォールバック（個別の `/plan-*-review`、または `/context-save` → 新しいセッション → `/context-restore`）で続ける
 - Web を見るときは gstack の `/browse` を使う
-- 宣言したセッションで `/review`・`/cso`・`/autoplan`・`/qa`・`/design-review` を呼ぶと、その段の決まりをフックが添える。`/gstack-upgrade` は止まる（MITSUISHI-SKILL-001）
+- 宣言したセッションで `/review`・`/autoplan`・`/qa`・`/design-review` を呼ぶと、その段の決まりをフックが添える。`/gstack-upgrade` は止まる（MITSUISHI-SKILL-001）
 
 ## フロントエンド
 
@@ -64,7 +64,7 @@ disable-model-invocation: true
 
 - `/autoplan` の外部レビューの段と、`/review` の業務面の声は `outside-voice`（現場・専門家・運用・攻撃者・単純化の目で疑う）
 - `/review` の 2 つ目の声は、Claude Code 組み込みの `/code-review`（差分の不具合探し）
-- 権限・認証・外部入力の差分では、`/cso` に公式プラグイン `claude-security` を添える
+- 権限・認証・外部入力の差分では、点検に公式プラグイン `claude-security`（`/claude-security`）を使う
 - **Codex は使わない**（導入・ログインも勧めない）。他社の AI レビュー（ソースを社外に送るもの）も使わない
 
 ## Superpowers の使いどころ

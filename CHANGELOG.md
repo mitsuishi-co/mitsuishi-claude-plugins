@@ -2,6 +2,7 @@
 
 `plugins/mitsuishi-dev/` を変えたら、plugin.json と marketplace.json の `version` を上げ、この先頭に 1 行足す（CI で検査）。
 
+- 2.5.23 (2026-12-03) gstack の上流が /cso を削除したため、工程 4 を公式プラグイン claude-security の点検に置き換える（skill-reminder は claude-security に決まりを添える）
 - 2.5.22 (2026-12-02) 上流の固定を上げる: gstack 9504650→a7ae510
 - 2.5.21 (2026-11-30) 上流の固定を上げる: gstack 0b7af8a→9504650
 - 2.5.20 (2026-11-29) 上流の固定を上げる: gstack 778934c→0b7af8a
