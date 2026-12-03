@@ -147,7 +147,7 @@ rules_context() {
   while [[ $rules == *$'\n' ]]; do rules="${rules%$'\n'}"; done
   while [[ $models == *$'\n' ]]; do models="${models%$'\n'}"; done
   RULES_CTX="<mitsuishi-dev>
-このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（/cso）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light。
+このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（セキュリティの点検: claude-security）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light。
 フックの状態ファイルを作る・消す操作で決まりを外さない（外すのは利用者の /mitsuishi-dev:light だけ）。
 このプラグイン（mitsuishi-dev）は社内標準の開発ワークフローを注入し、メインのコード編集・Claude の設定とエージェント定義の編集・実行役からの再委託・advisor 以外への最上位モデル指定をフックで止める。gstack や Superpowers の指示と食い違うときは、こちらを優先する。
 フックに止められたら回避しない。止める必要があると思ったら、自分で止めずに利用者に相談する（開発者でなければ管理者に相談）。

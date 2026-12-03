@@ -400,14 +400,17 @@ sr_ctx() {
 }
 sr_none() { [ "$SR_RC" = 0 ] && [ -z "$SR_OUT" ]; }
 RV="業務面の声は mitsuishi-dev:outside-voice、2 つ目の声は組み込みの /code-review を必ず回す"
-CS="公式プラグイン claude-security のスキャン（claude-security スキル）を添える"
+CS="権限・認証・ファイル・外部入力の差分を点検する。Codex や社外に送る AI レビューは使わない"
 AP="外部レビューの段は mitsuishi-dev:outside-voice。画面があるプランは /plan-design-review を省かない。実装は mitsuishi-dev:executor（画面は mitsuishi-dev:ui-executor）"
 QA="見つけた不具合の修正は実行役（画面は mitsuishi-dev:ui-executor）に回す"
 for s in review gstack:review /review /gstack:review " Review "; do
   sr "$(SK "$s")"; t "Skill「$s」は /review の決まりを添える" 'sr_ctx PreToolUse "社内の決まり: $RV"' "$SR_OUT"
 done
+for s in claude-security claude-security:claude-security /claude-security; do
+  sr "$(SK "$s")"; t "Skill「$s」は点検の決まりを添える" 'sr_ctx PreToolUse "社内の決まり: $CS"' "$SR_OUT"
+done
 for s in cso gstack:cso /cso; do
-  sr "$(SK "$s")"; t "Skill「$s」は claude-security を添える決まり" 'sr_ctx PreToolUse "$CS"' "$SR_OUT"
+  sr "$(SK "$s")"; t "Skill「$s」はもう何も添えない（上流で削除）" 'sr_none' "$SR_OUT"
 done
 for s in autoplan gstack:autoplan /autoplan; do
   sr "$(SK "$s")"; t "Skill「$s」は /autoplan の決まり" 'sr_ctx PreToolUse "$AP"' "$SR_OUT"
@@ -427,7 +430,7 @@ for s in qa-only plan-design-review reviewx review2 code-review ship mitsuishi-d
 done
 sr '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"/review"}}'
 t "Skill 以外のツールは何も出さない" 'sr_none' "$SR_OUT"
-sr '{"session_id":"t","tool_name":"Skill","tool_input":{"skill":"cso"}}'
+sr '{"session_id":"t","tool_name":"Skill","tool_input":{"skill":"claude-security"}}'
 t "hook_event_name が無くても tool_name があれば PreToolUse として扱う" 'sr_ctx PreToolUse "$CS"' "$SR_OUT"
 for bad in '{"tool_name":' '' 'not json' '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"rev
 iew"}}' '[1,2]'; do
@@ -452,7 +455,8 @@ t "lib を読めないときは何も出さず hooks.log に 1 行" '[ "$SR_RC" 
 for p in "/review" "/review 差分を見て" "  /review  " '\n\t/review\n' "/gstack:review" "/REVIEW"; do
   sr "$(UP "$p")"; t "プロンプト「$p」は /review の決まり" 'sr_ctx UserPromptSubmit "$RV"' "$SR_OUT"
 done
-sr "$(UP "/cso 認証")"; t "プロンプト /cso は claude-security の決まり" 'sr_ctx UserPromptSubmit "$CS"' "$SR_OUT"
+sr "$(UP "/claude-security 認証")"; t "プロンプト /claude-security は点検の決まり" 'sr_ctx UserPromptSubmit "$CS"' "$SR_OUT"
+sr "$(UP "/cso 認証")"; t "プロンプト /cso はもう何も添えない" 'sr_none' "$SR_OUT"
 sr "$(UP "/autoplan")"; t "プロンプト /autoplan の決まり" 'sr_ctx UserPromptSubmit "$AP"' "$SR_OUT"
 sr "$(UP "/qa http://localhost:3000")"; t "プロンプト /qa の決まり" 'sr_ctx UserPromptSubmit "$QA"' "$SR_OUT"
 sr "$(UP "/design-review")"; t "プロンプト /design-review の決まり" 'sr_ctx UserPromptSubmit "$QA"' "$SR_OUT"
@@ -491,7 +495,7 @@ sr_sw() {
     && ! printf '%s' "$SR_OUT" | grep -q permissionDecision
 }
 SYS_ON="社内の決まり: 有効（/mitsuishi-dev:light で戻す）"; SYS_OFF="社内の決まり: 無効に戻した"
-LEAD="このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（/cso）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light。"
+LEAD="このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（セキュリティの点検: claude-security）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light。"
 
 # 既定（印なし）: EDIT-001 と段の決まりの文は効かない。常に効く 4 つは止まる
 check "既定: git の中の .ts の Write は許可（EDIT-001 は効かない）" guard-planner-edit allow "$(WD d1)"
