@@ -956,6 +956,33 @@ bgrun
 t "既定でない場所の異常は消さず・退避せず、失敗として数える" \
   '[ -f "$GD/junk" ] && [ ! -e "$GD/.git" ] && ! ls -d "$GD".bak-* >/dev/null 2>&1 && [ "$(st fail_count)" = 1 ] && grep -q "git の作業コピーではない" "$SD/gstack.log"'
 
+for IDENT in with without; do
+  fresh
+  SRCR="$SH/srcrepo"; "$REAL_GIT" init -q "$SRCR"; mkdir -p "$SRCR/bin" "$SRCR/docs"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$SRCR/setup"; printf '#!/usr/bin/env bash\nexit 0\n' >"$SRCR/bin/gstack-config"
+  chmod +x "$SRCR/setup" "$SRCR/bin/gstack-config"; echo orig >"$SRCR/docs/context-bill.md"
+  "$REAL_GIT" -C "$SRCR" add -A; "$REAL_GIT" -C "$SRCR" -c user.name=t -c user.email=t@t commit -q -m a
+  SHA1=$("$REAL_GIT" -C "$SRCR" rev-parse HEAD)
+  echo next >"$SRCR/docs/context-bill.md"; "$REAL_GIT" -C "$SRCR" -c user.name=t -c user.email=t@t commit -q -am b
+  SHA2=$("$REAL_GIT" -C "$SRCR" rev-parse HEAD)
+  mkdir -p "$SH/plug"; printf '{"gstack":{"repo":"%s","sha":"%s"}}\n' "$SRCR" "$SHA1" >"$SH/plug/pins.json"
+  BGH="$SH"; [ "$IDENT" = without ] && { BGH="$SH/emptyhome"; mkdir -p "$BGH"; }
+  bgwork() { env HOME="$BGH" GIT_CONFIG_NOSYSTEM=1 GSTACK_DIR="$GD" CLAUDE_PLUGIN_ROOT="$SH/plug" bash "$HOOKS/lib/gstack-bg.sh" work full 2>&1; }
+  bgwork >/dev/null
+  echo changed >"$GD/docs/context-bill.md"; mkdir -p "$GD/myskill"; echo mine >"$GD/myskill/SKILL.md"
+  printf '{"gstack":{"repo":"%s","sha":"%s"}}\n' "$SRCR" "$SHA2" >"$SH/plug/pins.json"
+  BGOUT=$(bgwork); BGRC=$?
+  t "追跡中のファイルを書き換えた作業コピーから別の版へ checkout できる（git の名前・メール: $IDENT）" \
+    '[ "$BGRC" = 0 ] && [ "$("$REAL_GIT" -C "$GD" rev-parse HEAD)" = "$SHA2" ]' "$BGRC $BGOUT"
+  t "追跡中の変更は stash に 1 件入り、新しい版のファイルになり、知らせの 1 行が出る（$IDENT）" \
+    '[ "$("$REAL_GIT" -C "$GD" stash list | wc -l | tr -d " ")" = 1 ] && grep -qx next "$GD/docs/context-bill.md" && printf "%s" "$BGOUT" | grep -q "自動退避"' "$BGOUT"
+  t "未追跡のファイルは退避せず残る（$IDENT）" 'grep -qx mine "$GD/myskill/SKILL.md"'
+  "$REAL_GIT" -C "$GD" stash clear; echo local-edit >"$GD/docs/context-bill.md"
+  BGOUT=$(bgwork); BGRC=$?
+  t "既に固定の版にいて追跡中の変更があるときは、成功し、退避せず、変更が残る（$IDENT）" \
+    '[ "$BGRC" = 0 ] && [ "$("$REAL_GIT" -C "$GD" stash list | wc -l | tr -d " ")" = 0 ] && grep -qx local-edit "$GD/docs/context-bill.md"' "$BGRC $BGOUT"
+done
+
 # git の外・git が無い・停止
 fresh
 SS_CWD="$OUTSIDE" ss

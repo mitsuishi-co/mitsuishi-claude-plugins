@@ -385,7 +385,7 @@ cmd_run() {
 }
 
 cmd_work() {
-  local mode="${1:-full}" kv k v cur bak
+  local mode="${1:-full}" kv k v cur bak dirty
   pins_read
   if [ "$mode" = full ]; then
     [ -n "$PIN_SHA" ] || { echo "pins.json の gstack.sha を読めない: $PINS_FILE"; exit 1; }
@@ -403,7 +403,13 @@ cmd_work() {
       mkdir -p "$(dirname "$GSTACK_DIR")" && git init -q "$GSTACK_DIR" || { echo "git init に失敗"; exit 1; }
     fi
     git -C "$GSTACK_DIR" fetch -q --depth 1 "$PIN_REPO" "$PIN_SHA" || { echo "fetch に失敗"; exit 1; }
-    git -C "$GSTACK_DIR" checkout -q --detach "$PIN_SHA" || { echo "checkout に失敗（手で変えたファイルがあれば git stash -u で退避してから直す）"; exit 1; }
+    if ! git -C "$GSTACK_DIR" checkout -q --detach "$PIN_SHA"; then
+      dirty=$(git -C "$GSTACK_DIR" status --porcelain --untracked-files=no 2>/dev/null) || { echo "作業コピーの状態を読めない"; exit 1; }
+      [ -n "$dirty" ] || { echo "checkout に失敗（未追跡のファイルがぶつかるときは git stash -u で退避してから直す）"; exit 1; }
+      git -C "$GSTACK_DIR" -c user.name=mitsuishi-dev -c user.email=mitsuishi-dev@localhost stash push -q -m "mitsuishi-dev: 固定の版 ${PIN_SHA:0:7} に切り替える前の自動退避 $(date '+%Y-%m-%d %H:%M:%S')" </dev/null || { echo "退避に失敗"; exit 1; }
+      echo "追跡中のファイルの変更を git stash に自動退避した（戻す・確かめるときは git -C \"$GSTACK_DIR\" stash list）"
+      git -C "$GSTACK_DIR" checkout -q --detach "$PIN_SHA" || { echo "checkout に失敗（追跡中の変更は自動で退避済み。未追跡のファイルがぶつかるときは git stash -u で退避してから直す）"; exit 1; }
+    fi
     (cd "$GSTACK_DIR" && ./setup -q --no-plan-tune-hooks </dev/null) || { echo "setup に失敗"; exit 1; }
   fi
 

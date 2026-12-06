@@ -2,6 +2,7 @@
 
 `plugins/mitsuishi-dev/` を変えたら、plugin.json と marketplace.json の `version` を上げ、この先頭に 1 行足す（CI で検査）。
 
+- 2.5.26 (2026-12-06) gstack の毎日の更新が、作業コピーの追跡中のファイルの変更（setup が書き直す docs/context-bill.md など）で checkout に止まり失敗し続けるのを直す: checkout が失敗したときだけ git stash で自動退避してやり直す（未追跡のファイルは触らない）
 - 2.5.25 (2026-12-06) 上流の固定を上げる: gstack 30697d0→5a0f2a3
 - 2.5.24 (2026-12-04) 上流の固定を上げる: gstack 3acc02f→30697d0
 - 2.5.23 (2026-12-03) 上流の固定を上げる: gstack a7ae510→3acc02f
