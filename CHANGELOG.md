@@ -2,6 +2,7 @@
 
 `plugins/mitsuishi-dev/` を変えたら、plugin.json と marketplace.json の `version` を上げ、この先頭に 1 行足す（CI で検査）。
 
+- 2.5.33 (2026-12-16) 上流の固定を上げる: gstack 00a8d7d→f584113
 - 2.5.32 (2026-12-15) 上流の固定を上げる: gstack e1de0dc→00a8d7d
 - 2.5.31 (2026-12-14) 上流の固定を上げる: gstack f1f2864→e1de0dc
 - 2.5.30 (2026-12-13) 上流の固定を上げる: gstack dcd1627→f1f2864
