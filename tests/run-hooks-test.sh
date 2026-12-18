@@ -319,9 +319,28 @@ check "mitsuishi-dev:advisor（Task）に model=fable は許可" guard-subagent 
 check "advisor に正式名 claude-fable-5 は許可" guard-subagent allow "$(A "" Agent advisor claude-fable-5)"
 check "executor に model=sonnet は許可" guard-subagent allow "$(A "" Agent executor sonnet)"
 check "executor に claude-opus-5-5 は許可" guard-subagent allow "$(A "" Agent executor claude-opus-5-5)"
-check "model を省いた起動は許可" guard-subagent allow "$(A "" Agent executor)"
+check "宣言あり: model を省いた executor は拒否（AGENT-003）" guard-subagent deny "$(A "" Agent executor)"
+t "AGENT-003 の拒否文に識別子" 'reason | grep -q "^\[MITSUISHI-AGENT-003\]" && reason | grep -q "subagent_type executor（model 指定なし）"' "$(reason)"
+check "宣言あり: model を省いた mitsuishi-dev:executor は拒否" guard-subagent deny "$(A "" Agent mitsuishi-dev:executor)"
+check "宣言あり: model を省いた ui-executor は拒否" guard-subagent deny "$(A "" Task ui-executor)"
+check "宣言あり: model を省いた mitsuishi-dev:ui-executor は拒否" guard-subagent deny "$(A "" Agent mitsuishi-dev:ui-executor)"
+t "AGENT-003 は名前空間つき・ui-executor でも識別子つき" 'reason | grep -q "^\[MITSUISHI-AGENT-003\]"' "$(reason)"
+check "宣言あり: model が空白だけの executor は拒否" guard-subagent deny "$(A "" Agent executor " ")"
+for m in sonnet opus haiku; do check "宣言あり: executor に model=$m は許可" guard-subagent allow "$(A "" Agent executor $m)"; done
+check "宣言あり: ui-executor に model=sonnet は許可" guard-subagent allow "$(A "" Agent ui-executor sonnet)"
+for ty in outside-voice mitsuishi-dev:outside-voice advisor general-purpose; do
+  check "宣言あり: $ty を model なしで起こしても許可（AGENT-003 は executor 系だけ）" guard-subagent allow "$(A "" Agent $ty)"
+done
+check "宣言あり: サブエージェント内は model なしでも AGENT-001 で拒否" guard-subagent deny "$(A "$SUB" Agent executor)"
+t "サブエージェント内の拒否は AGENT-001（003 ではない）" 'reason | grep -q "^\[MITSUISHI-AGENT-001\]"' "$(reason)"
+AT() { printf '{"session_id":"%s","tool_name":"Agent","tool_input":{"description":"d","prompt":"p","subagent_type":"%s"}}' "$1" "$2"; }
+check "宣言なし: model を省いた executor は許可（今までどおり）" guard-subagent allow "$(AT nodecl executor)"
+check "既定が有効（印なし）: model を省いた executor は拒否" guard-subagent deny "$(AT nodecl executor)" MITSUISHI_DEFAULT=full
+mkdir -p "$HOME/.claude/mitsuishi-dev/light"; : >"$HOME/.claude/mitsuishi-dev/light/lt1"
+check "既定が有効でも light の印があれば executor の model 省略は許可" guard-subagent allow "$(AT lt1 executor)" MITSUISHI_DEFAULT=full
+rm -f "$HOME/.claude/mitsuishi-dev/light/lt1"
 check "プロンプトに model=fable の文字があっても許可" guard-subagent allow \
-  "{$SID,\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"d\",\"prompt\":\"\\\"model\\\":\\\"fable\\\"\",\"subagent_type\":\"executor\"}}"
+  "{$SID,\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"d\",\"prompt\":\"\\\"model\\\":\\\"fable\\\"\",\"subagent_type\":\"general-purpose\"}}"
 check "MITSUISHI_HOOKS_OFF=subagent で止まる（再委託も通す）" guard-subagent allow "$(A "$SUB" Agent executor)" MITSUISHI_HOOKS_OFF=subagent
 check "MITSUISHI_HOOKS_OFF=planner-edit では動く" guard-subagent deny "$(A "" Agent executor fable)" MITSUISHI_HOOKS_OFF=planner-edit
 check "MITSUISHI_HOOKS_OFF の未知の値で止まる" guard-subagent allow "$(A "" Agent executor fable)" MITSUISHI_HOOKS_OFF=bogus
@@ -367,7 +386,8 @@ check "model 省略・frontmatter に model が無い（本文にだけある）
 check "model 省略・定義が無い名前は許可" guard-subagent allow "$(AC "$PROJ" nothing-here)"
 check "model 省略・subagent_type に ../ があっても定義を探さない（許可）" guard-subagent allow "$(AC "$PROJ" ../../evil)"
 check "model 省略・advisor（定義は fable）は許可" guard-subagent allow "$(AC "$PROJ" advisor)"
-check "model 省略・mitsuishi-dev:executor（プラグインの定義は opus）は許可" guard-subagent allow "$(AC "$PROJ" mitsuishi-dev:executor)"
+check "model 省略・mitsuishi-dev:executor は宣言ありなら AGENT-003 で拒否（定義の model の照合は未宣言で確かめる）" guard-subagent deny "$(AC "$PROJ" mitsuishi-dev:executor)"
+check "model 省略・未宣言の mitsuishi-dev:executor（プラグインの定義は opus）は許可" guard-subagent allow "$(printf '{"session_id":"nodecl","cwd":"%s","tool_name":"Agent","tool_input":{"description":"d","prompt":"p","subagent_type":"mitsuishi-dev:executor"}}' "$(jstr "$PROJ")")"
 PCP="$TMP/plugin-agents"; cp -R "$CLAUDE_PLUGIN_ROOT" "$PCP"
 printf -- '---\nname: topper\nmodel: best\n---\n' >"$PCP/agents/topper.md"
 OUT=$(AC "$PROJ" mitsuishi-dev:topper | env CLAUDE_PLUGIN_ROOT="$PCP" bash "$PCP/hooks/guard-subagent" 2>&1)

@@ -1,6 +1,6 @@
 ---
 name: executor
-description: 実装・修正・調査・検証の実行役。メイン（プランナー）が指令・判断し、コード変更やファイル読解などトークン消費の大きい作業を委譲する。既定は opus（作業に応じてメインが haiku / sonnet を指定する）。
+description: 実装・修正・調査・検証の実行役。メイン（プランナー）が指令・判断し、コード変更やファイル読解などトークン消費の大きい作業を委譲する。メインが起こすたびに model を指定する（調査 haiku／仕様が固まった実装 sonnet／設計判断を含む実装 opus）。定義の既定は opus。
 model: opus
 disallowedTools: Agent
 ---

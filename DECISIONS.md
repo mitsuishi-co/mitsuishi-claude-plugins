@@ -16,15 +16,16 @@
 - メイン（プランナー）の既定は `best`。その一段下（今は `opus`）に切り替えてもよい
 - モデル名は書かず別名で書く。別名と今のモデルの対応は `plugins/mitsuishi-dev/MODELS.md` の 1 か所だけに置き、新モデルが出たらそこを直す（変更履歴も同じファイルに書く）
 - 最上位モデルの担当: 計画・指示・検収・最終レビュー。メインが一段下の日は、設計判断・原因不明の不具合を相談役 `advisor`（最上位）に聞く
-- 実行役のモデル: 調査 = haiku、仕様が固まった実装 = sonnet、設計判断を含む実装 = opus。指定なしは opus（管理設定の `env` に `CLAUDE_CODE_SUBAGENT_MODEL=opus`。別名を書ける。model を定義に持たない汎用のエージェントもこれで opus になり、最上位を継がない）。`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` は使わない
+- 実行役のモデル: 調査 = haiku、仕様が固まった実装 = sonnet、設計判断を含む実装 = opus。指定は起こすたびにメインがする（宣言したセッションでは model なしで起こすとフックが止める。`MITSUISHI-AGENT-003`）。定義の既定と、model を持たない起動の既定は opus（管理設定の `env` に `CLAUDE_CODE_SUBAGENT_MODEL=opus`。別名を書ける。model を定義に持たない汎用のエージェントもこれで opus になり、最上位を継がない）。`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` は使わない
+- 2026-12-18 決定: 宣言したセッションでは実行役（`executor`・`ui-executor`、名前空間つきも）を model なしで起こすと止める（`MITSUISHI-AGENT-003`）。画面の実行役も仕様が固まった画面は sonnet で回す。理由: 指定し忘れで実装を全部 opus で回し、使用量が大きく増えた例があった（sonnet は opus の半額）。宣言していないセッションでは止めない（`MITSUISHI_DEFAULT=full` なら印の無いセッションも対象）
 - 管理設定で全員の既定を `best` にする（部署ごとには分けられない。月の利用量は後で確かめる）
 
 ## 3. 役割（エージェント）
 
 | エージェント | モデル | 役目 |
 |---|---|---|
-| `executor` | opus | 実装・修正・調査・検証。再委託しない（`disallowedTools: Agent`） |
-| `ui-executor` | opus | 画面の実装。起動時に `frontend-design` を読み込む（`skills` 欄）。再委託しない |
+| `executor` | opus（定義の既定。起こすたびに調査 haiku／仕様が固まった実装 sonnet／設計判断を含む実装 opus を指定） | 実装・修正・調査・検証。再委託しない（`disallowedTools: Agent`） |
+| `ui-executor` | opus（定義の既定。起こすたびに仕様が固まった画面 sonnet／それ以外 opus を指定） | 画面の実装。起動時に `frontend-design` を読み込む（`skills` 欄）。再委託しない |
 | `advisor` | fable（最上位） | 相談役。読み取りだけ |
 | `outside-voice` | opus | 外部レビュー役（業務の立場から疑う）。読み取りだけ |
 
@@ -61,6 +62,7 @@
    - パスに `/.git/` を含むもの（git のフックや設定）
    - 判定の前にパスを正規化する（`\`→`/`、`//`・`/./`・`..` をつぶす、Windows の末尾のドット・空白と `:` 以降の代替データストリームを落とす、大文字小文字を区別しない）。切り詰められたパスは止める
 2. **実行役からの再委託**（`MITSUISHI-AGENT-001`）: 入力の最上位に `agent_id` があれば止める
+2b. **実行役の model 指定漏れ**（`MITSUISHI-AGENT-003`）: 宣言したセッション（4a。`is_full`）だけ。`executor`・`ui-executor`（名前空間つきも）を `model` なし（空白だけも）で起動したら止める。advisor・outside-voice・その他の型は止めない。実行役の中からの起動は先に AGENT-001 で止まる
 3. **advisor 以外への最上位モデルの指定**（`MITSUISHI-AGENT-002`）: `model` が MODELS.md の `TOP_ALIASES`（別名の完全一致）か `TOP_PREFIXES`（正式名の前方一致）に当たれば止める。`model` を省いたときは、subagent_type のエージェント定義（プロジェクトの `.claude/agents/`（cwd から git のルートまで上って探す。BOM 付きも読む）・`~/.claude/agents/`（サブフォルダも）・`~/.claude/plugins/` の下の各プラグインの `agents/`）から、frontmatter の `name:` が一致するもの（名前空間つきならそのプラグインのもの）を探し、`model` を同じ表で照合する（YAML のコメント・引用符は取り除く）。advisor として通すのは、名前が `advisor` か `mitsuishi-dev:advisor` のものだけ
 
 添えるもの（2.4.4 で追加。`hooks/skill-reminder`。止めるのは gstack-upgrade だけ。宣言と戻し〔4a〕も行う）:

@@ -1,6 +1,6 @@
 ---
 name: ui-executor
-description: 画面（UI）の実装・修正専用の実行役。画面を作る・変える作業はメイン（プランナー）がこのエージェントに回す。起動時に frontend-design スキルを読み込む。リポジトリに UI の標準があればそちらを優先する。
+description: 画面（UI）の実装・修正専用の実行役。画面を作る・変える作業はメイン（プランナー）がこのエージェントに回す。起動時に frontend-design スキルを読み込む。リポジトリに UI の標準があればそちらを優先する。メインが起こすたびに model を指定する（仕様が固まった画面 sonnet／それ以外 opus）。定義の既定は opus。
 model: opus
 disallowedTools: Agent
 skills:

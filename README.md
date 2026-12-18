@@ -100,6 +100,7 @@ plugins/superpowers/                    obra/superpowers の写し（LICENSE は
 - **`MITSUISHI-EDIT-001`**: `/mitsuishi-dev:workflow` と宣言したセッションで、メイン（プランナー）が git のリポジトリの中のコードを直接編集しようとした（宣言しないセッションでは止めない）。実行役（`executor`、画面は `ui-executor`）に指示書を渡して委任する。次のものは止めない: 文書（`*.md`・`*.markdown`、ファイル名がちょうど `VERSION`・`CHANGELOG`・`TODOS` か、それに `.md`・`.txt` が付いたもの。`todos.ts` などは文書に入らない）／old_string・new_string がどちらも 2 行以内かつ 300 バイト以内の Edit（`replace_all` を除く。MultiEdit は合計で 2 行・300 バイト）／git の外のファイル。2 行ずつに分けて回避しない
 - **`MITSUISHI-EDIT-002`**: メインが Claude の設定・エージェント定義・ガード自身・git の管理フォルダを編集しようとした。対象は、パスに `.claude/` を含む `settings*.json`／`.claude/agents/` の下（サブフォルダも）／`.claude/plugins/` の下すべて／`.claude.json`／`.mcp.json`／このプラグイン自身のフォルダの下／プラグインの `agents/` の下／パスに `/.git/` を含むもの（git のフックや設定）／長すぎて切り詰められたパス。パスは判定の前に正規化する（`\` を `/` に、`//`・`/./`・`..` をつぶす、末尾のドット・空白と `:` 以降（代替データストリーム）を落とす、大文字小文字を区別しない）。git の内外・行数・文書の例外に関係なく止める（AI が自分でガードを外したり、最上位モデルの制限を回り込んだりしないため）。利用者が手で直すか、実行役に回す
 - **`MITSUISHI-AGENT-001`**: 実行役（サブエージェント）がさらにサブエージェントを起動しようとした（再委託禁止）。実行役は自分の手で行い、分ける必要があれば「要判断」としてメインに返す
+- **`MITSUISHI-AGENT-003`**: `/mitsuishi-dev:workflow` と宣言したセッション（管理設定の `MITSUISHI_DEFAULT=full` なら印の無いセッションも）で、`executor`・`ui-executor`（`mitsuishi-dev:` つきも）を `model` なしで起こした。調査は `haiku`、仕様が固まった実装・画面は `sonnet`、設計判断を含む実装・それ以外の画面は `opus` を指定する。宣言していないセッションでは止めない
 - **`MITSUISHI-AGENT-002`**: `advisor` 以外に最上位モデルを指定した（`MODELS.md` の `TOP_ALIASES` の別名か `TOP_PREFIXES` の正式名の前方一致）。`model` を省いたときは、エージェント定義（プロジェクトの `.claude/agents/`（cwd から git のルートまで上って探す）・`~/.claude/agents/`（どちらもサブフォルダも）・`~/.claude/plugins/` の下の各プラグインの `agents/`）から frontmatter の `name:` が一致するもの（`<プラグイン>:<名前>` ならそのプラグインのもの）を探し、その `model` で判定する（YAML のコメント・引用符は取り除く）。advisor として通すのは `advisor` と `mitsuishi-dev:advisor` だけ。実行役には `opus`・`sonnet`・`haiku` を指定する
 - **`MITSUISHI-SKILL-001`**: `gstack-upgrade` のスキルを呼ぼうとした。gstack は固定の版を使い、更新はプラグインが自動で行う（下の「更新の仕組み」）。プロンプトに `/gstack-upgrade` と打ったときは止めず、「実行しない」決まりを添えるだけ
 - `MITSUISHI-FAIL-*`（ログだけ）: フックが判定できずに通した（`LIB` = 共通関数を読めない／`JSON` = 入力を読めない・文字列の中に生の改行や制御文字がある／`GIT` = git が無い・git の判定に失敗／`SID` = session_id が不正〔`[A-Za-z0-9_-]` 以外・129 文字以上・空〕で宣言・戻しをしなかった／`MARK` = 宣言・戻しの印を書けなかった）
@@ -152,7 +153,7 @@ git commit -am "mitsuishi-dev を <戻したい版> の中身に戻す" && git p
 ## モデル
 
 - 管理設定の `model` は `best`（最上位。使えない環境では `opus` と同じモデルになる）。メインは一段下（`opus`）に切り替えてもよい
-- サブエージェントの既定はエージェント定義で決まる（executor・ui-executor・outside-voice = opus、advisor = fable）。定義に `model` を持たない汎用のエージェントも最上位を継がないよう、管理設定の `env` に `CLAUDE_CODE_SUBAGENT_MODEL=opus` を置く。`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` は使わない
+- サブエージェントの既定はエージェント定義で決まる（executor・ui-executor・outside-voice = opus、advisor = fable）。宣言したセッションでは executor・ui-executor の model をメインが毎回指定する（`MITSUISHI-AGENT-003`）。定義に `model` を持たない汎用のエージェントも最上位を継がないよう、管理設定の `env` に `CLAUDE_CODE_SUBAGENT_MODEL=opus` を置く。`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` は使わない
 - 新しいモデルが出たら `plugins/mitsuishi-dev/MODELS.md` だけを直して版を上げる
 
 ## 動作確認
