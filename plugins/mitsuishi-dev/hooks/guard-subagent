@@ -3,6 +3,7 @@
 #   MITSUISHI-AGENT-001: サブエージェント内（入力の最上位に agent_id がある）からの起動は止める（再委託禁止）
 #   MITSUISHI-AGENT-002: 最上位モデル（MODELS.md の TOP_ALIASES = 別名の完全一致、TOP_PREFIXES = 正式名の前方一致）を
 #                        advisor 以外に指定したら止める。advisor として通すのは advisor と mitsuishi-dev:advisor だけ
+#   MITSUISHI-AGENT-003: 社内の決まりが有効なセッション（is_full）で、executor・ui-executor（名前空間つきも）を model なしで起動したら止める
 #   model を省いたときは、subagent_type の定義（cwd から git のルートまでの .claude/agents/・~/.claude/agents/（サブフォルダも）・
 #   このプラグインと ~/.claude/plugins/ の下の各プラグインの agents/）から frontmatter の name: が一致するもの
 #   （名前空間つきならそのプラグインのもの）を探し、その model を同じ表で照合する
@@ -48,6 +49,14 @@ fi
 lower "${TYPE_RAW// /}"; TYPE="$REPLY"
 case "$TYPE" in
   advisor|mitsuishi-dev:advisor) exit 0 ;;
+esac
+case "$TYPE" in
+  executor|mitsuishi-dev:executor|ui-executor|mitsuishi-dev:ui-executor)
+    if [ -z "${MODEL_RAW//[[:space:]]/}" ] && is_full; then
+      deny "$HOOK" MITSUISHI-AGENT-003 "$TOOL" "${TYPE_RAW}" \
+        "実行役を起こすときは model を指定してください。仕様が固まった実装は sonnet、設計判断を含む実装は opus、調査は haiku（画面の実行役は sonnet か opus）。" \
+        "止めたもの: 呼んだ側 メイン → subagent_type ${TYPE_RAW}（model 指定なし）。"
+    fi ;;
 esac
 
 # plugin_name <プラグインのフォルダ> : .claude-plugin/plugin.json の name を REPLY に（読めなければフォルダ名。
