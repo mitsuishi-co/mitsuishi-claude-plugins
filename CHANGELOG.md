@@ -2,6 +2,7 @@
 
 `plugins/mitsuishi-dev/` を変えたら、plugin.json と marketplace.json の `version` を上げ、この先頭に 1 行足す（CI で検査）。
 
+- 2.5.37 (2026-12-19) 上流の固定を上げる: gstack 3dc9f60→5f8995c
 - 2.5.36 (2026-12-18) 宣言したセッションでは実行役・画面の実行役の model 指定を必須に（MITSUISHI-AGENT-003）。仕様が固まった画面も sonnet で回せるようにした
 - 2.5.35 (2026-12-18) 上流の固定を上げる: gstack d5d6f97→3dc9f60
 - 2.5.34 (2026-12-17) 上流の固定を上げる: gstack f584113→d5d6f97
