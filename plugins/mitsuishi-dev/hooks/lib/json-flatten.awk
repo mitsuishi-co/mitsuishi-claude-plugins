@@ -4,7 +4,7 @@
 #   バイト数: デコードした後のバイト数（\uXXXX は UTF-8 のバイト数。サロゲートは 2 ずつ）
 #   切り詰め: 値を切り詰めたら 1
 #   値: 文字列は簡易デコード（改行・タブは空白に置換、\uXXXX はそのまま）。512 文字で切る。
-#       ただし tool_input.file_path・tool_input.notebook_path・cwd は 4096 文字まで切り詰めない
+#       ただし tool_input.file_path・tool_input.notebook_path・tool_input.command・cwd は 4096 文字まで切り詰めない
 # 上限を超えた残りは、64KB ずつまとめて行数とバイト数だけを数える（1 文字ずつ見ない速い経路）。
 # 文字列の中の生の制御文字（改行・タブを含む）・不正なエスケープは不正な JSON とみなす。
 # POSIX awk で動く書き方にしている（gawk だけ入力を一括で読む）。呼び出し側で LC_ALL=C を付ける（バイト単位で読むため）。
@@ -46,7 +46,7 @@ function val(p,  c) {
   if (c == "{") obj(p)
   else if (c == "[") arr(p)
   else if (c == "\"") {
-    str(p == "tool_input.file_path" || p == "tool_input.notebook_path" || p == "cwd" ? FULLCAP : CAP)
+    str(p == "tool_input.file_path" || p == "tool_input.notebook_path" || p == "tool_input.command" || p == "cwd" ? FULLCAP : CAP)
     emit(p, SL, SB, ST, SV)
   }
   else prim(p)

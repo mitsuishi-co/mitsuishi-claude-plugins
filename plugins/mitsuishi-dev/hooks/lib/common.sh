@@ -62,7 +62,7 @@ json_escape() {
 #   J_ERR（読めない）・J_TOOL・J_AGENT_ID・J_AGENT_TYPE・J_CWD・J_FILE・J_FILE_TR（切り詰め）・J_NB・J_NB_TR
 #   Edit: J_OLD_L・J_OLD_B・J_NEW_L・J_NEW_B・J_REPLACE_ALL／Write: J_CONTENT_L／NotebookEdit: J_SRC_L
 #   MultiEdit: J_EDITS_SEEN・J_EDITS_BAD（replace_all あり）・J_EDITS_L・J_EDITS_B（各 edit の多い方の合計）
-#   Agent: J_TYPE・J_MODEL／Skill: J_SKILL／J_EVENT（hook_event_name）・J_PROMPT（UserPromptSubmit。512 文字まで）
+#   Bash: J_CMD・J_CMD_L（行数）・J_CMD_TR（切り詰め）／Agent: J_TYPE・J_MODEL／Skill: J_SKILL／J_EVENT（hook_event_name）・J_PROMPT（UserPromptSubmit。512 文字まで）
 #   J_SID・J_SID_TR（session_id と切り詰め）・J_SOURCE（SessionStart の source）
 read_input() {
   local flat k l b tr v idx
@@ -70,7 +70,7 @@ read_input() {
   J_ERR=0; J_TOOL=; J_AGENT_ID=; J_AGENT_TYPE=; J_CWD=; J_FILE=; J_FILE_TR=0; J_NB=; J_NB_TR=0
   J_SKILL=; J_EVENT=; J_PROMPT=; J_SID=; J_SID_TR=0; J_SOURCE=
   J_OLD_L=0; J_OLD_B=0; J_NEW_L=0; J_NEW_B=0; J_REPLACE_ALL=; J_CONTENT_L=0; J_SRC_L=0
-  J_EDITS_SEEN=0; J_EDITS_BAD=0; J_EDITS_L=0; J_EDITS_B=0; J_TYPE=; J_MODEL=
+  J_EDITS_SEEN=0; J_EDITS_BAD=0; J_EDITS_L=0; J_EDITS_B=0; J_TYPE=; J_MODEL=; J_CMD=; J_CMD_L=0; J_CMD_TR=0
   flat=$(LC_ALL=C awk -f "$HOOK_LIB_DIR/json-flatten.awk") || { J_ERR=1; return; }
   [ -n "$flat" ] || { J_ERR=1; return; }
   while IFS=$'\t' read -r k l b tr v; do
@@ -86,6 +86,7 @@ read_input() {
       tool_input.replace_all) J_REPLACE_ALL=$v ;;
       tool_input.content) J_CONTENT_L=$l ;;
       tool_input.new_source) J_SRC_L=$l ;;
+      tool_input.command) J_CMD=$v; J_CMD_L=$l; J_CMD_TR=$tr ;;
       tool_input.subagent_type) J_TYPE=$v ;;
       tool_input.model) J_MODEL=$v ;;
       tool_input.skill) J_SKILL=$v ;;

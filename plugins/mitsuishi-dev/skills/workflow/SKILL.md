@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: 社内標準の開発ワークフロー（既定は無効。利用者が /mitsuishi-dev:workflow と宣言したセッションだけ有効にする社内の決まり）。宣言されたら最初の依頼から gstack の工程（/autoplan → 実行役で実装 → /review → /cso → /qa → /design-review）を聞かずに最後まで回す。メイン（プランナー）と実行役（サブエージェント）の分担、モデルの使い分け、画面は ui-executor、外部レビューの役割分担、Superpowers の使いどころ、更新の仕組みを定める。
+description: 社内標準の開発ワークフロー（既定は無効。利用者が /mitsuishi-dev:workflow と宣言したセッションだけ有効にする社内の決まり）。宣言されたら最初の依頼から gstack の工程（/autoplan → 実行役で実装 → /review → /cso → /qa → /design-review）を聞かずに最後まで回す。メイン（プランナー）と実行役（サブエージェント）の分担、モデルの使い分け、画面は ui-executor とデザインのスキル（frontend-design・design・web-typography）、実行役が打ってよいコマンドの形、外部レビューの役割分担、Superpowers の使いどころ、更新の仕組みを定める。
 disable-model-invocation: true
 ---
 
@@ -14,7 +14,7 @@ disable-model-invocation: true
 - **宣言されたら、最初の依頼から工程（下の「工程」の 1〜6）を聞かずに最後まで回す**。実装は実行役に委任し、`/review` 以降も回すかを聞かない
 - 宣言の後は、メインのコード編集がフックで止まり（`MITSUISHI-EDIT-001`）、実行役を model なしで起こすと止まり（`MITSUISHI-AGENT-003`）、gstack の段を呼ぶとその段の決まりが添えられる
 - 戻すのは利用者が `/mitsuishi-dev:light`（他に同名のスキルが無ければ `/light` でも可）と打ったとき。切り替えるのは利用者だけ（AI は自分で切り替えない。フックの状態ファイルを作る・消す操作で外さない）
-- 宣言の有無に関係なく常に止まるもの: Claude の設定・エージェント定義の編集（`MITSUISHI-EDIT-002`）・実行役からの再委託（`MITSUISHI-AGENT-001`）・advisor 以外への最上位モデルの指定（`MITSUISHI-AGENT-002`）・`/gstack-upgrade`（`MITSUISHI-SKILL-001`）
+- 宣言の有無に関係なく常に止まるもの: Claude の設定・エージェント定義の編集（`MITSUISHI-EDIT-002`）・実行役からの再委託（`MITSUISHI-AGENT-001`）・advisor 以外への最上位モデルの指定（`MITSUISHI-AGENT-002`）・`/gstack-upgrade`（`MITSUISHI-SKILL-001`）・実行役の Bash の連結や `$(`・heredoc・`sed -i`（`MITSUISHI-BASH-001`。下の「確認が出ないコマンドの書き方」）
 
 ## 役割とモデル
 
@@ -54,11 +54,16 @@ disable-model-invocation: true
 
 | 工程 | やること |
 |---|---|
-| 1. `/autoplan` | 画面があるプランでは、デザインのレビュー（`/plan-design-review`）を省かない |
-| 2. 実装 | `ui-executor` に委任する（`executor` ではなく） |
-| 6. `/design-review` | 画面の差分があれば必ず回す |
+| 1. `/autoplan` | 画面があるプランでは、デザインのレビュー（`/plan-design-review`）を省かない。その段で `design:design-critique` と `web-typography` も使う |
+| 2. 実装 | `ui-executor` に委任する（`executor` ではなく）。`frontend-design` に加え、文字（大きさ・行の長さ・行間・字の太さ・数字）に触れるときは `web-typography` を読む |
+| 6. `/design-review` | 画面の差分があれば必ず回す。デザインのスキル 2 つも使う（下） |
 
-- リポジトリに UI の標準（デザインシステム・共通部品・トークン）があるときは、それを先に守る。`frontend-design` はその範囲の中で使う。標準とぶつかるときは標準を優先する
+デザインのスキル 2 つ（`frontend-design` と並べて使う。入っていない PC では飛ばし、そのことを報告に書く）:
+
+- **`design` プラグイン**: `design:design-critique`（見た目・使いやすさの点検）・`design:accessibility-review`（コントラスト・キーボード・押す的の大きさ）を画面の点検のたびに。共通部品・トークンを触るときは `design:design-system`、ボタン・エラー・空の状態の文言は `design:ux-copy`
+- **`web-typography`**（`galascribe-web-typography:web-typography`）: 文字の CSS を書く・直すとき、文字が読みにくい・詰まって見えるときの点検
+
+- リポジトリに UI の標準（デザインシステム・共通部品・トークン）があるときは、それを先に守る。`frontend-design`・`design`・`web-typography` はその範囲の中で使う。標準とぶつかるときは標準を優先する
 - 新しく画面を起こすときや、見た目の方向を決め直すときは、`frontend-design` で方向（配色・文字・余白）を先に決めてから作る
 
 ## 外部レビュー
@@ -79,10 +84,32 @@ disable-model-invocation: true
 
 ## 確認が出ないコマンドの書き方
 
-- gstack の事故防止の確認（`[careful]`。作業フォルダの外や変数経由の削除で出る）は切らない（`destructive_guard` を off にしない。切るのは利用者だけ）
-- 確認が出ない書き方をする: 変数や展開（`$VAR`・`$(...)`・`~`）を通した削除（`rm`・`Remove-Item`）を長いコマンドに混ぜない。一時ファイルはスクラッチパッドに置いて消さずに残すか、パスを直接書いた短いコマンドで別に消す
-- 別のシェルやプロセスを起こす・止めるコマンド（`Start-Process`・`Stop-Process`・`taskkill`・`kill`・`cmd /c`・`powershell -Command` など）もコマンド欄に直接書かない。dev サーバの起動し直しのような手順は、リポジトリのスクリプト（`npm run …`）か、スクラッチパッドに書いたスクリプトを短い 1 行で呼ぶ。実行役への指示にもこの 1 行を入れる
-- 確認が出たら、利用者に何を消す・止めるコマンドかを 1 行で伝える。同じ形をもう一度出さない
+許可の確認（Claude Code の許可の問い・gstack の `[careful]`）が出ると、実行役の作業が止まる。禁止の一覧を覚えさせるのではなく、**打ってよい形を少数に絞り、それ以外の検査は入口スクリプト 1 本にまとめる**。
+
+打ってよい形（1 回に 1 本。`<…>` を埋めるだけ）:
+
+| 目的 | 形 |
+|---|---|
+| 変更を見る | `git status`・`git diff <パス>`・`git log <範囲>`・`git show <ref>`（読むだけ） |
+| 探す・読む | `grep -rn "<文字列>" <パス>`・`sed -n <開始>,<終わり>p <ファイル>` |
+| テスト | `npm test --prefix <dir> -- <パス>` |
+| 型検査 | `npx tsc --noEmit -p <dir>` |
+| lint | `npx eslint <files>` |
+| まとめた検査 | リポジトリの検査の入口スクリプト 1 本（例 `node scripts/verify.mjs <範囲>`） |
+
+- **1 回のコマンドは 1 本**。`&&`・`||`・`;`・`|`・`$(...)`・バッククォート・変数（`$VAR`・`VAR=値 コマンド`）・`cd`・`for`・`sleep`・`sed -i`・heredoc（`<<`）・改行で複数行・`node -e`・一時スクリプトは使わない
+- 絞り込み（`| grep`）・連結（`&&`）・繰り返し（`for`）・終了コードの確認（`echo $?`）が要るときは、入口スクリプトの中で行う。入口が無い・足りないときは、自分で組まずに「入口に〜が要る」と報告に書く（入口スクリプトを足すのはメインの指示で）
+- ファイルの書き換えは Edit・Write で行う（`sed -i`・`echo >`・`cp`・`mv` で書き換えない）
+- 場所は `cd` で移らず、`--prefix <dir>`・`-p <dir>`・`git -C <dir>` のようにパスで渡す
+- 実行役への指示には、上の表をそのまま載せる（例を書くときも表の形だけで書く。`cd … &&` のような例を指示に書かない）
+- 実行役（`executor`・`ui-executor`）の Bash で連結（`&&`・`||`・`;`・`|`）・`$(`・バッククォート・heredoc・複数行・`sed -i` を打つと、フックが止める（`MITSUISHI-BASH-001`。宣言の有無に関係なく止める）。止められたら別の形で打ち直さず、1 本ずつ打つか入口スクリプトを使う
+- 確認が出たら、別の形で打ち直して通そうとしない。実行役は、出たコマンドと理由を報告に書いて返す。メインは利用者に何のコマンドかを 1 行で伝え、同じ形をもう一度出さない
+
+事故防止の確認（`[careful]`）について:
+
+- 切らない（`destructive_guard` を off にしない。切るのは利用者だけ）
+- 変数や展開（`$VAR`・`$(...)`・`~`）を通した削除（`rm`・`Remove-Item`）を書かない。一時ファイルはスクラッチパッドに置いて消さずに残すか、パスを直接書いた短いコマンドで別に消す
+- 別のシェルやプロセスを起こす・止めるコマンド（`Start-Process`・`Stop-Process`・`taskkill`・`kill`・`cmd /c`・`powershell -Command` など）もコマンド欄に直接書かない。dev サーバの起動し直しのような手順は、リポジトリのスクリプト（`npm run …`）を短い 1 行で呼ぶ
 
 ## トークンの節約
 

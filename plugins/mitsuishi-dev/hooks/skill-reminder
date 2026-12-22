@@ -22,7 +22,7 @@ if [ -n "${MITSUISHI_HOOKS_OFF:-}" ]; then
   _off=$(printf '%s' "$MITSUISHI_HOOKS_OFF" | tr 'A-Z' 'a-z' | tr -d ' \t\r\n')
   set -f; IFS=,
   for _t in $_off; do
-    case "$_t" in ''|0|false|no|off|none|planner-edit|subagent|session-start) ;; *) exit 0 ;; esac
+    case "$_t" in ''|0|false|no|off|none|bash|planner-edit|subagent|session-start) ;; *) exit 0 ;; esac
   done
   unset IFS; set +f
 fi
@@ -126,8 +126,9 @@ MSG=""
 case "$NAME" in
   review) MSG="社内の決まり: 業務面の声は mitsuishi-dev:outside-voice、2 つ目の声は組み込みの /code-review を必ず回す。" ;;
   cso) MSG="社内の決まり: 公式プラグイン claude-security のスキャン（claude-security スキル）を添える。" ;;
-  autoplan) MSG="社内の決まり: 外部レビューの段は mitsuishi-dev:outside-voice。画面があるプランは /plan-design-review を省かない。実装は mitsuishi-dev:executor（画面は mitsuishi-dev:ui-executor）。" ;;
-  qa|design-review) MSG="社内の決まり: 見つけた不具合の修正は実行役（画面は mitsuishi-dev:ui-executor）に回す。" ;;
+  autoplan) MSG="社内の決まり: 外部レビューの段は mitsuishi-dev:outside-voice。画面があるプランは /plan-design-review を省かない。実装は mitsuishi-dev:executor（画面は mitsuishi-dev:ui-executor）。画面があるプランのデザインの段では、入っていれば design:design-critique と web-typography も使う。" ;;
+  qa) MSG="社内の決まり: 見つけた不具合の修正は実行役（画面は mitsuishi-dev:ui-executor）に回す。" ;;
+  design-review) MSG="社内の決まり: 見つけた不具合の修正は実行役（画面は mitsuishi-dev:ui-executor）に回す。デザインのスキル 2 つも使う（入っていれば）: design プラグイン（design-critique・accessibility-review。共通部品は design-system、文言は ux-copy）と web-typography（文字の組み）。" ;;
   gstack-upgrade)
     if [ "$EVENT" = PreToolUse ]; then
       deny "$HOOK" MITSUISHI-SKILL-001 Skill "$NAME" \
