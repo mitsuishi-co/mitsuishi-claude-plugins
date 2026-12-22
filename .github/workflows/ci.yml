@@ -30,6 +30,8 @@ jobs:
           node-version: '22'
       - name: フックのテスト
         run: bash tests/run-hooks-test.sh
+      - name: 決まりの見直しのスクリプトのテスト
+        run: node --test tests/review-facts.test.mjs
       - name: JSON の構文と注入 JSON
         run: node scripts/check-json.mjs
       - name: 版の検査

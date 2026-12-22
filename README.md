@@ -12,6 +12,7 @@
 - **戻すときは `/mitsuishi-dev:light`**（他に同名のスキルが無ければ `/light` でも可）と打ちます。画面に「社内の決まり: 無効に戻した」と出ます。切り替えはプロンプトの先頭のコマンドだけで判定します（文中の語では切り替えません）
 - 宣言の有無に関係なく常に止まるもの: Claude の設定・エージェント定義の編集（`MITSUISHI-EDIT-002`）・実行役からの再委託（`MITSUISHI-AGENT-001`）・advisor 以外への最上位モデルの指定（`MITSUISHI-AGENT-002`）・`gstack-upgrade`（`MITSUISHI-SKILL-001`）。gstack の裏の導入・更新も既定で動きます
 - 宣言はセッション（session_id）ごとです（印は PC の中の `~/.claude/mitsuishi-dev/full/<session_id>`。30 日を超えた印は次に印を置くときに片付けます）。新しいセッションでは既定に戻ります。**`/clear` や resume（再開）の後は宣言し直してください**（session_id が変わると印が引き継がれません。変わるかどうかは確かめていません）
+- **週 1 回の見直し**: 前回から 7 日以上たつと（node のある PC）、セッション開始時に「決まりの見直しの時期」と入り、今の依頼が一区切りしたところで AI が手順（`skills/workflow/review.md`）に沿って記録を数え、決まりを良くする案を表で出します（手で回すときは、`/mitsuishi-dev:workflow` と宣言して「決まりの見直し」と頼みます）。決まりは自動で書き換えません。会話の本文・コマンドの引数・メモの本文は拾いません
 
 ### 既定を有効にする（管理者）
 
@@ -60,6 +61,7 @@
   - フックで止めるのは、メインのコード編集（宣言したセッションだけ）・メインによる Claude の設定とエージェント定義の編集・実行役からの再委託・advisor 以外への最上位モデルの指定・実行役の Bash の連結など・`gstack-upgrade` のスキルの起動だけ（下の「フックに止められたとき」）。フックは促しであり仕切りではない（Bash・PowerShell 経由の書き換え、2 行 Edit の連打、model を定義にも持たない起動は止めない）
   - 宣言したセッションで `/review`・`/cso`・`/autoplan`・`/qa`・`/design-review` を呼ぶ瞬間（Skill の起動・プロンプト先頭のスラッシュコマンド）に、その段の社内の決まりを 1〜2 行添える。`/gstack-upgrade` は止める（`MITSUISHI-SKILL-001`）
   - セッション開始時に、既定は「社内の決まりは既定で無効」の案内と gstack の状態だけを、社内の決まりが有効なセッション（compact の後・管理者が既定を有効にしたとき）はワークフロー規則と `MODELS.md` と gstack の状態を注入し、どのフォルダで始めても（git があれば）gstack の導入・毎日の更新を裏で行う（セッションは待たない）
+  - スキル `workflow`（ワークフロー規則と、決まりの週 1 回の見直し）・`light`（既定に戻す）
 - **superpowers**（`obra/superpowers` の固定の sha の写しを `plugins/superpowers/` に同梱し、相対パスで配る。中身は書き換えない）
   - 使うのは `test-driven-development`・`systematic-debugging`・`verification-before-completion`・`receiving-code-review` の 4 つだけ
   - superpowers だけ止める: 管理設定の `enabledPlugins` で `"superpowers@mitsuishi": false` にする
@@ -86,11 +88,14 @@ plugins/mitsuishi-dev/
   hooks/lib/json-flatten.awk            JSON の読み取り（jq 不要）
   skills/workflow/SKILL.md              ワークフロー規則の本体（利用者が /mitsuishi-dev:workflow で宣言する）
   skills/light/SKILL.md                 社内の決まりを外して既定に戻す（/mitsuishi-dev:light）
+  skills/workflow/review.md             決まりの週 1 回の見直しの手順
+  skills/workflow/scripts/review-facts.mjs  見直しの材料を集める入口スクリプト（node の標準だけ）
 admin/managed-settings.json             管理画面に貼り付ける設定
 scripts/                                CI の検査（版・JSON・禁止語）と上流の固定を上げるスクリプト
 .github/workflows/ci.yml                CI（ubuntu と windows）
 .github/workflows/bump-upstream.yml     上流の固定を上げる PR を毎日つくり、CI が通ったら自動で取り込む
 tests/run-hooks-test.sh                 フックと CI のスクリプトの動作確認（ネットワークに出ない）
+tests/review-facts.test.mjs             見直しの入口スクリプトの動作確認（node --test）
 plugins/superpowers/                    obra/superpowers の写し（LICENSE は MIT。手で書き換えない。bump-upstream が丸ごと置き換える）
 ```
 
@@ -160,7 +165,7 @@ git commit -am "mitsuishi-dev を <戻したい版> の中身に戻す" && git p
 
 ## 動作確認
 
-- 手元: `bash tests/run-hooks-test.sh`（偽の git・setup で動き、gstack とネットワークには触らない）・`node scripts/check-version.mjs main`・`claude plugin validate .`
+- 手元: `bash tests/run-hooks-test.sh`（偽の git・setup で動き、gstack とネットワークには触らない）・`node --test tests/review-facts.test.mjs`・`node scripts/check-version.mjs main`・`claude plugin validate .`
 - 社員の PC: `/plugin` に `mitsuishi-dev` と `superpowers` が管理設定由来で出る／`/status` に Enterprise managed settings が出る／`/mitsuishi-dev:workflow` と宣言してから git のリポジトリの中でメインに「src のファイルを 5 行直して」と頼むと `MITSUISHI-EDIT-001` で止まり、実行役への委任に切り替わる（宣言しなければ止まらない）
 
 ## ルールを変えるとき

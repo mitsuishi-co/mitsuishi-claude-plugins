@@ -1084,6 +1084,52 @@ SS_OUT=$(printf '{"session_id":"../full/t","hook_event_name":"SessionStart","cwd
   | env HOME="$SH" PATH="$FAKEBIN:$PATH" GSTACK_DIR="$GD" bash "$HOOKS/session-start" 2>&1)
 t "危険な session_id では既定の注入" 'ctx_has "既定で無効" && ! ctx_has "TOP_ALIASES"' "$SS_OUT"
 
+echo "── 決まりの見直しの時期（session-start） ──"
+NOTE="決まりの見直しの時期（"   # 全角の括弧まで（全文を注入するとワークフロー規則の節にも同じ語がある）
+fresh
+RL="$SD/review/last"; mkdir -p "$SD/review"
+SS_CWD="$OUTSIDE" ss
+t "見直し: 前回の記録が無ければ促す（まだ一度もない）" 'ctx_has "${NOTE}まだ一度もない）。今の依頼が一区切りしたら、.*/skills/workflow/review.md を読んでその手順で見直す。今の依頼の邪魔はしない。"' "$SS_OUT"
+t "見直し: 指す手順のパスが実在する" 'p=$(printf "%s" "$SS_OUT" | sed -n "s/.*一区切りしたら、\(.*review\.md\) を読んで.*/\1/p"); [ -n "$p" ] && [ -f "$p" ] && [ -f "${p%review.md}scripts/review-facts.mjs" ]' "$SS_OUT"
+rm -f "$SD/full/t"
+SS_CWD="$OUTSIDE" ss
+t "見直し: 宣言していないセッションでも促す" 'ctx_has "既定で無効" && ctx_has "${NOTE}まだ一度もない）"' "$SS_OUT"
+date +%Y-%m-%d >"$RL"
+SS_CWD="$OUTSIDE" ss
+t "見直し: 今日回していれば出さない" 'ctx_has "<mitsuishi-dev>" && ! ctx_has "$NOTE"' "$SS_OUT"
+if D6=$(date -d "-6 days" +%Y-%m-%d 2>/dev/null) && D7=$(date -d "-7 days" +%Y-%m-%d 2>/dev/null); then
+  echo "$D6" >"$RL"; SS_CWD="$OUTSIDE" ss
+  t "見直し: 6 日前なら出さない" '! ctx_has "$NOTE"' "$SS_OUT"
+  echo "$D7" >"$RL"; SS_CWD="$OUTSIDE" ss
+  t "見直し: 7 日前なら前回の日付つきで促す" 'ctx_has "${NOTE}前回: $D7）"' "$SS_OUT"
+  : >"$SD/full/t"
+  SS_CWD="$OUTSIDE" ss
+  t "見直し: 宣言したセッションでも促す" 'ctx_has "TOP_ALIASES" && ctx_has "${NOTE}前回: $D7）"' "$SS_OUT"
+else
+  skip "見直しの 6 日前・7 日前" "date -d が使えない"
+fi
+rm -f "$RL"
+# node の無い PATH（偽の node を除いた偽のコマンドと、node を除いた PATH）
+NONODE_FAKE="$TMP/nonode-fake"; mkdir -p "$NONODE_FAKE"
+cp "$FAKEBIN/git" "$FAKEBIN/bun" "$FAKEBIN/mv" "$NONODE_FAKE/"
+if [ "$IS_WIN" = 1 ]; then
+  NONODE_PATH="$NONODE_FAKE:/usr/bin"
+else
+  NONODE="$TMP/nonode-bin"; mkdir -p "$NONODE"
+  for f in /usr/local/bin/* /usr/bin/* /bin/*; do
+    n="${f##*/}"; case "$n" in node|nodejs) continue ;; esac
+    [ -e "$NONODE/$n" ] || ln -s "$f" "$NONODE/$n" 2>/dev/null
+  done
+  NONODE_PATH="$NONODE_FAKE:$NONODE"
+fi
+if PATH="$NONODE_PATH" command -v node >/dev/null 2>&1; then
+  skip "見直し: node が無いとき" "node を外した PATH を作れない"
+else
+  SS_OUT=$(printf '{"session_id":"t","cwd":"%s"}' "$(jstr "$OUTSIDE")" \
+    | env HOME="$SH" PATH="$NONODE_PATH" GSTACK_DIR="$GD" bash "$HOOKS/session-start" 2>&1)
+  t "見直し: node が PATH に無ければ出さない" 'ctx_has "<mitsuishi-dev>" && ! ctx_has "$NOTE"' "$SS_OUT"
+fi
+
 echo "── CI のスクリプト ──"
 if command -v node >/dev/null 2>&1; then
   # 一時リポジトリに今の中身を写し、基準のコミットを作る

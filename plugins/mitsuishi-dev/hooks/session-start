@@ -4,6 +4,7 @@
 #      gstack の状態 1 行だけを注入する。社内の決まりが有効（lib/common.sh の is_full: 宣言の印 full/<session_id> がある、
 #      または MITSUISHI_DEFAULT=full で外す印が無い）なら、全文（フルで回す旨・案内・SKILL.md・MODELS.md）と gstack の状態 1 行を注入する
 #      印は session_id 単位。compact では session_id が変わらず続く。/clear・resume で変われば引き継がれない（変わるかは未確認）
+#      決まりの見直し（skills/workflow/review.md）の前回（~/.claude/mitsuishi-dev/review/last）が 7 日以上前か無く、node があれば、促す 1 段落を足す
 #      利用者の画面に出す 1 行（systemMessage）: gstack が失敗・注意の状態のとき、compact・clear で有効のまま注入し直したとき（2 つなら改行でつなぐ）
 #   2. どのフォルダで始めても（git があれば）、gstack の導入・毎日の更新を裏で始める（hooks/lib/gstack-bg.sh。待たない）
 #   注入文には止め方（環境変数の名前と値）を書かない（AI が自分でガードを外さないため。止め方は人向けの README だけ）
@@ -49,6 +50,33 @@ if [ "$BG_ACTION" = "run" ]; then
   fi
 fi
 
+# ── 決まりの見直しの時期（前回から 7 日以上か、一度もない。node のある PC だけ） ──
+# day_num <YYYY-MM-DD> : 日の通し番号を DAYNUM に（形が違えば 1）。外部コマンドを使わない
+day_num() {
+  [[ $1 =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || return 1
+  local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]}))
+  if [ "$m" -le 2 ]; then y=$((y - 1)); m=$((m + 12)); fi
+  DAYNUM=$((365 * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d))
+}
+REVIEW_NOTE=""
+if command -v node >/dev/null 2>&1; then
+  _last=""
+  [ -r "$MITSUISHI_STATE_DIR/review/last" ] && IFS= read -r _last <"$MITSUISHI_STATE_DIR/review/last"
+  _last="${_last%$'\r'}"
+  if [ "$HAS_PRINTF_TIME" = 1 ]; then printf -v _today '%(%Y-%m-%d)T' -1
+  else _today=$(date +%Y-%m-%d); fi
+  _due=1; _prev="まだ一度もない"
+  if day_num "$_last"; then
+    _prev="前回: $_last"; _then=$DAYNUM
+    # 未来の日付は壊れているとみなして促す
+    day_num "$_today" && [ $((DAYNUM - _then)) -ge 0 ] && [ $((DAYNUM - _then)) -lt 7 ] && _due=0
+  fi
+  # 社内の決まりが無効のセッションでも読めるよう、手順はパスで指す
+  [ "$_due" = 1 ] && REVIEW_NOTE="
+
+決まりの見直しの時期（${_prev}）。今の依頼が一区切りしたら、${PLUGIN_ROOT//\\//}/skills/workflow/review.md を読んでその手順で見直す。今の依頼の邪魔はしない。"
+fi
+
 # ── 注入 ──
 # 既定（無効）は社内の決まりを注入せず、案内と gstack の状態だけ。有効なら（compact の後も）全文と gstack の状態
 FULL=0
@@ -58,7 +86,7 @@ if is_full; then
   CONTEXT="${RULES_CTX}
 
 ## gstack の状態（このセッション開始時）
-${STATUS}
+${STATUS}${REVIEW_NOTE}
 </mitsuishi-dev>"
 else
   if [ "$DEFAULT_FULL" = 1 ]; then
@@ -73,7 +101,7 @@ ${_first}
 gstack の事故防止の確認（[careful]）は切らず、出ない書き方をする: 変数や展開を通した削除（rm・Remove-Item）を長いコマンドに混ぜない。一時ファイルは消さずに残すか、パスを直接書いた短いコマンドで別に消す。別のシェル・プロセスを起こす／止めるコマンド（Start-Process・Stop-Process・taskkill・kill など）もコマンド欄に直接書かず、リポジトリかスクラッチパッドのスクリプトを短い 1 行で呼ぶ。
 
 ## gstack の状態（このセッション開始時）
-${STATUS}
+${STATUS}${REVIEW_NOTE}
 </mitsuishi-dev>"
 fi
 
