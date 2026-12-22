@@ -132,7 +132,7 @@ git の判定: 対象ファイルのパスの `\` を `/` に直し、存在す�
 
 ## 7. CI（GitHub Actions、ubuntu と windows の両方）
 
-- 必須: `bash tests/run-hooks-test.sh`／JSON の構文検査（node）／版の検査（push は `github.event.before`、新ブランチと PR は `origin/main` と比べる。semver は node で比較。plugin.json・marketplace.json・CHANGELOG.md の 3 か所の一致。MODELS.md の `TOP_ALIASES` 行の存在）／注入 JSON を node で parse／禁止語の検査（語の一覧は GitHub Actions の secret `FORBIDDEN_WORDS` から読み、リポジトリに書かない）／秘密の検査（gitleaks の本体を版を固定して直接実行する。組織のリポジトリで gitleaks-action に要るライセンスキーを不要にするため）
+- 必須: `bash tests/run-hooks-test.sh`／`node --test tests/review-facts.test.mjs`／JSON の構文検査（node）／版の検査（push は `github.event.before`、新ブランチと PR は `origin/main` と比べる。semver は node で比較。plugin.json・marketplace.json・CHANGELOG.md の 3 か所の一致。MODELS.md の `TOP_ALIASES` 行の存在）／注入 JSON を node で parse／禁止語の検査（語の一覧は GitHub Actions の secret `FORBIDDEN_WORDS` から読み、リポジトリに書かない）／秘密の検査（gitleaks の本体を版を固定して直接実行する。組織のリポジトリで gitleaks-action に要るライセンスキーを不要にするため）
 - GitHub Actions の action は、書き込み権限やトークンを持つジョブを含め、すべてコミットの sha で固定する（タグはコメントに残す）
 - 任意: `claude plugin validate .`（失敗時は `::warning::`。必須に上げるかは TODOS.md）
 - 失敗文には、変わったファイル・今と基準の版・直し方の 1 行を出す
@@ -147,6 +147,22 @@ git の判定: 対象ファイルのパスの `\` を `/` に直し、存在す�
 - フロントエンド: `/autoplan` のデザインレビューを省かない。画面は ui-executor。リポジトリに UI の標準があればそちらを優先する
 - 外部レビュー: `/autoplan` の外部レビューの段と `/review` の業務面の声 = outside-voice。`/review` の 2 つ目の声 = Claude Code 組み込みの `/code-review`。権限・認証・外部入力の差分では `/cso` に `claude-security` を添える。Codex と、ソースを社外に送る他社の AI レビューは使わない
 - gstack の設定は `codex_reviews: disabled`・`telemetry: off`・`auto_upgrade: false`（6 の固定のため）にそろえる
+
+## 8b. 決まりの見直し（週 1 回。2.7.0）
+
+- 決まり（文書・フック・エージェント定義）が作業で効いているかを記録から数え、良くする**案まで**を出す。決まりは自動で書き換えない（直すかは利用者が決め、PR で入れる）
+- スキル `workflow` のパッケージにまとめる（手順の `skills/workflow/review.md` と入口の `skills/workflow/scripts/review-facts.mjs`。node の標準だけ）。別のスキル・別の工程にはしない（利用者の指示）。促しの文は、社内の決まりが無効のセッションでも読めるよう `review.md` を絶対パスで指す。手で回すときは、宣言したセッションで見直しを頼む
+- 促し: session-start が、前回（`~/.claude/mitsuishi-dev/review/last`。日付 1 行。スクリプトを打つと更新）から 7 日以上か記録が無く（読めない・未来の日付も同じ）、node があるとき、宣言の有無に関係なく 1 段落を注入する
+- 材料: hooks.log（識別子ごとの回数と対象・解決済み・一度も無いフック）、メモの「N 回再発」、期間内の会話の記録（フックに止められた回数・打ち直しの推定・許可を断られた呼び出し）。実行役の記録（`subagents/*.jsonl`）も数える（実行役を止めるフックがあるため）
+- **拾わないもの**: 会話の本文・ファイルの中身・コマンドの引数・メモの本文（開発の DB が本番の写しのとき、社員や給与の情報を持ち出さない）
+
+既知の限界:
+- 許可の確認が「出て、利用者が許した」ものは会話の記録にはっきり残らない。数えられるのは断られた分だけ
+- 「打ち直し」は推定（止められた直後の 3 回の呼び出しで同じ道具を使った回数）
+- 記録は各 PC の中だけで見る。全社の傾向を見るときは、各自が回数の表だけを共有する
+- hooks.log は 1500 行を超えると最後の 1000 行に切り詰めるため、古い分は数えられない
+- 作業場所は、パスの `worktrees/<名前>` か、今も残っている `.git` のあるフォルダで見分ける。消えた作業場所は `.gstack`・`.claude`・`CLAUDE-SECURITY-*` より下か、末尾の 2 段だけを出す
+- 対象のファイル名と、メモの索引の題はそのまま出る（名前に個人の情報を入れていれば出る）
 
 ## 9. 公開リポジトリ
 
