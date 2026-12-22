@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# PreToolUse（Bash）
+#   MITSUISHI-BASH-001: 実行役（executor・ui-executor。名前空間つきも）の Bash で、許可の確認が出やすい形を止める
+#     - 連結: && ・ || ・ | ・ ;（引用符の外）
+#     - コマンドの埋め込み: $( ・バッククォート（引用符の外と "…" の中。'…' の中は見ない）
+#     - ヒアドキュメント・ヒアストリング: <<（引用符の外）
+#     - 複数行のコマンド（改行で 2 本以上をつなぐ）
+#     - sed -i（--in-place、-Ei のような組み合わせも）
+#     - 4096 文字を超えて切り詰められたコマンド
+#   メイン・ほかのサブエージェント（Explore など）は止めない。宣言（/mitsuishi-dev:workflow）の有無に関係なく止める
+#   （実行役の定義の本文の「打ってよい形」を機械で支える柵。止めても安全側にしか倒れないため）
+#   引用符は簡易に解釈する（\ の次の 1 文字を飛ばす・'…' と "…" を追う）。sed -i は文字列の中も拾う（既知の限界）
+# 停止: MITSUISHI_HOOKS_OFF（1・all・bash。0・false・no・off・none は止めない。未知の値は全部止める）
+
+if [ -n "${MITSUISHI_HOOKS_OFF:-}" ]; then
+  _off=$(printf '%s' "$MITSUISHI_HOOKS_OFF" | tr 'A-Z' 'a-z' | tr -d ' \t\r\n')
+  set -f; IFS=,
+  for _t in $_off; do
+    case "$_t" in ''|0|false|no|off|none|planner-edit|subagent|session-start|skill-reminder) ;; *) exit 0 ;; esac
+  done
+  unset IFS; set +f
+fi
+
+HOOK=bash
+_self="${0//\\//}"
+case "$_self" in */*) _dir="${_self%/*}" ;; *) _dir=. ;; esac
+. "$_dir/lib/common.sh" 2>/dev/null || {
+  cat >/dev/null 2>&1
+  mkdir -p "$HOME/.claude/mitsuishi-dev" 2>/dev/null
+  printf '%s\t%s\t%s\t-\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$HOOK" MITSUISHI-FAIL-LIB "lib/common.sh を読めない" >>"$HOME/.claude/mitsuishi-dev/hooks.log" 2>/dev/null
+  exit 0
+}
+
+read_input
+TOOL="$J_TOOL"
+if [ -z "$TOOL" ] || [ "$J_ERR" = 1 ]; then
+  hook_log "$HOOK" MITSUISHI-FAIL-JSON - "入力の JSON を読めない"
+  exit 0
+fi
+[ "$TOOL" = Bash ] || exit 0
+
+# 実行役の中だけ（入力の最上位に agent_id があり、agent_type が executor・ui-executor）
+[ -n "$J_AGENT_ID" ] || exit 0
+one_line "$J_AGENT_TYPE"; lower "${REPLY// /}"
+case "$REPLY" in
+  executor|ui-executor|mitsuishi-dev:executor|mitsuishi-dev:ui-executor) AGENT="$REPLY" ;;
+  *) exit 0 ;;
+esac
+
+CMD="$J_CMD"
+[ -n "${CMD//[[:space:]]/}" ] || exit 0
+
+# scan <コマンド> : 引用符の外の連結・埋め込み・ヒアドキュメントを探し、最初に当たったものを HIT に
+#   特別な文字が 1 つも無ければ 1 文字ずつ見ない（ほとんどのコマンドはこちら）
+scan() {
+  local LC_ALL=C s="$1" n i=0 c d q=""
+  HIT=""
+  case "$s" in *[\;\|\&\<\$\`]*) ;; *) return ;; esac
+  n=${#s}
+  while [ "$i" -lt "$n" ]; do
+    c="${s:i:1}"
+    if [ "$q" = "'" ]; then
+      [ "$c" = "'" ] && q=""
+      i=$((i + 1)); continue
+    fi
+    if [ "$c" = '\' ]; then i=$((i + 2)); continue; fi
+    d="${s:i+1:1}"
+    if [ "$q" = '"' ]; then
+      case "$c" in
+        '"') q="" ;;
+        '`') HIT='`…`（コマンドの埋め込み）'; return ;;
+        '$') [ "$d" = "(" ] && { HIT='$(…)（コマンドの埋め込み）'; return; } ;;
+      esac
+      i=$((i + 1)); continue
+    fi
+    case "$c" in
+      "'"|'"') q="$c" ;;
+      '`') HIT='`…`（コマンドの埋め込み）'; return ;;
+      '$') [ "$d" = "(" ] && { HIT='$(…)（コマンドの埋め込み）'; return; } ;;
+      ';') HIT=';（つなぎ）'; return ;;
+      '|') if [ "$d" = "|" ]; then HIT='||（つなぎ）'; else HIT='|（パイプ）'; fi; return ;;
+      '&') [ "$d" = "&" ] && { HIT='&&（つなぎ）'; return; } ;;
+      '<') [ "$d" = "<" ] && { HIT='<<（ヒアドキュメント）'; return; } ;;
+    esac
+    i=$((i + 1))
+  done
+}
+
+HIT=""
+if [ "$J_CMD_TR" = 1 ]; then
+  HIT="4096 文字を超える長さ"
+elif [ "${J_CMD_L:-0}" -gt 1 ]; then
+  HIT="改行（${J_CMD_L} 行）"
+else
+  scan "$CMD"
+  if [ -z "$HIT" ]; then
+    _re='(^|[[:space:]])sed[[:space:]]([^|;&]*[[:space:]])?(-[A-Za-z]*i|--in-place)'
+    LC_ALL=C
+    [[ $CMD =~ $_re ]] && HIT="sed -i（ファイルの書き換え）"
+  fi
+fi
+[ -n "$HIT" ] || exit 0
+
+one_line "$CMD"
+[ "${#REPLY}" -gt 200 ] && REPLY="${REPLY:0:200}…"
+deny "$HOOK" MITSUISHI-BASH-001 "$TOOL" "$REPLY" \
+  "実行役のコマンドは、決まった形を 1 回に 1 本だけ打ちます（許可の確認で作業を止めないため）。1 本ずつ打つか、絞り込み・連結・繰り返しはリポジトリの検査の入口スクリプト（例 node scripts/verify.mjs <範囲>）の中で行ってください。ファイルの書き換えは Edit・Write で。入口が無ければ、止まったことを報告に書いてメインに返してください。" \
+  "止めたもの: ${AGENT} の Bash で ${REPLY}（${HIT} を含む）。打ってよい形: git status・diff・log・show／grep／sed -n／npm test --prefix <dir> -- <パス>／npx tsc --noEmit -p <dir>／npx eslint <files>／入口スクリプト 1 本。別の書き方で打ち直して回避しないこと。"

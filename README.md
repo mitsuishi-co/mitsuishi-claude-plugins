@@ -57,7 +57,7 @@
   - メイン（プランナー）と実行役（サブエージェント）の分担。モデルは別名で書き、対応表は `MODELS.md` の 1 か所
   - エージェント `executor`（実行役）・`ui-executor`（画面専用の実行役、起動時に frontend-design を読み込む）・`advisor`（相談役）・`outside-voice`（外部レビュー役）
   - 社内の決まり（ワークフロー規則の注入・メインのコード編集の止め・段の決まりの文）は既定で無効で、`/mitsuishi-dev:workflow` と宣言したセッションだけ有効（`/mitsuishi-dev:light` で戻す）
-  - フックで止めるのは、メインのコード編集（宣言したセッションだけ）・メインによる Claude の設定とエージェント定義の編集・実行役からの再委託・advisor 以外への最上位モデルの指定・`gstack-upgrade` のスキルの起動だけ（下の「フックに止められたとき」）。フックは促しであり仕切りではない（Bash・PowerShell 経由の書き換え、2 行 Edit の連打、model を定義にも持たない起動は止めない）
+  - フックで止めるのは、メインのコード編集（宣言したセッションだけ）・メインによる Claude の設定とエージェント定義の編集・実行役からの再委託・advisor 以外への最上位モデルの指定・実行役の Bash の連結など・`gstack-upgrade` のスキルの起動だけ（下の「フックに止められたとき」）。フックは促しであり仕切りではない（Bash・PowerShell 経由の書き換え、2 行 Edit の連打、model を定義にも持たない起動は止めない）
   - 宣言したセッションで `/review`・`/cso`・`/autoplan`・`/qa`・`/design-review` を呼ぶ瞬間（Skill の起動・プロンプト先頭のスラッシュコマンド）に、その段の社内の決まりを 1〜2 行添える。`/gstack-upgrade` は止める（`MITSUISHI-SKILL-001`）
   - セッション開始時に、既定は「社内の決まりは既定で無効」の案内と gstack の状態だけを、社内の決まりが有効なセッション（compact の後・管理者が既定を有効にしたとき）はワークフロー規則と `MODELS.md` と gstack の状態を注入し、どのフォルダで始めても（git があれば）gstack の導入・毎日の更新を裏で行う（セッションは待たない）
 - **superpowers**（`obra/superpowers` の固定の sha の写しを `plugins/superpowers/` に同梱し、相対パスで配る。中身は書き換えない）
@@ -79,6 +79,7 @@ plugins/mitsuishi-dev/
   hooks/session-start                   ルールと状態の注入、裏の gstack の導入・更新の起動
   hooks/guard-planner-edit              メインのコード編集・Claude の設定とエージェント定義の編集を止める
   hooks/guard-subagent                  再委託と最上位モデルの誤指定を止める
+  hooks/guard-bash                      実行役の Bash の連結・$(・heredoc・sed -i を止める
   hooks/skill-reminder                  宣言（/mitsuishi-dev:workflow）と戻し（/mitsuishi-dev:light）、gstack の段の決まりを添え、gstack-upgrade を止める
   hooks/lib/common.sh                   共通関数（JSON の読み取り・git の判定・ログ・拒否文）
   hooks/lib/gstack-bg.sh                gstack の導入・更新（裏で動く。状態ファイル・ロック・打ち切り）
@@ -102,6 +103,7 @@ plugins/superpowers/                    obra/superpowers の写し（LICENSE は
 - **`MITSUISHI-AGENT-001`**: 実行役（サブエージェント）がさらにサブエージェントを起動しようとした（再委託禁止）。実行役は自分の手で行い、分ける必要があれば「要判断」としてメインに返す
 - **`MITSUISHI-AGENT-003`**: `/mitsuishi-dev:workflow` と宣言したセッション（管理設定の `MITSUISHI_DEFAULT=full` なら印の無いセッションも）で、`executor`・`ui-executor`（`mitsuishi-dev:` つきも）を `model` なしで起こした。調査は `haiku`、仕様が固まった実装・画面は `sonnet`、設計判断を含む実装・それ以外の画面は `opus` を指定する。宣言していないセッションでは止めない
 - **`MITSUISHI-AGENT-002`**: `advisor` 以外に最上位モデルを指定した（`MODELS.md` の `TOP_ALIASES` の別名か `TOP_PREFIXES` の正式名の前方一致）。`model` を省いたときは、エージェント定義（プロジェクトの `.claude/agents/`（cwd から git のルートまで上って探す）・`~/.claude/agents/`（どちらもサブフォルダも）・`~/.claude/plugins/` の下の各プラグインの `agents/`）から frontmatter の `name:` が一致するもの（`<プラグイン>:<名前>` ならそのプラグインのもの）を探し、その `model` で判定する（YAML のコメント・引用符は取り除く）。advisor として通すのは `advisor` と `mitsuishi-dev:advisor` だけ。実行役には `opus`・`sonnet`・`haiku` を指定する
+- **`MITSUISHI-BASH-001`**: 実行役（`executor`・`ui-executor`、`mitsuishi-dev:` つきも）が Bash で、許可の確認が出やすい形を打とうとした（宣言の有無に関係なく止める。メインと、ほかのサブエージェントは止めない）。止める形: 引用符の外の `&&`・`||`・`|`・`;`・`<<`／`$(`・バッククォート（`'…'` の中は除く）／改行で 2 行以上／`sed -i`／4096 文字を超えるコマンド。1 本ずつ打つか、絞り込み・連結・繰り返しをリポジトリの検査の入口スクリプト（例 `node scripts/verify.mjs <範囲>`）の中で行う。打ってよい形はワークフロー規則の「確認が出ないコマンドの書き方」。誤検知（引用符の中の `sed -i`・複数行のコミットメッセージなど）は DECISIONS の 4-6 に既知の限界として書いた
 - **`MITSUISHI-SKILL-001`**: `gstack-upgrade` のスキルを呼ぼうとした。gstack は固定の版を使い、更新はプラグインが自動で行う（下の「更新の仕組み」）。プロンプトに `/gstack-upgrade` と打ったときは止めず、「実行しない」決まりを添えるだけ
 - `MITSUISHI-FAIL-*`（ログだけ）: フックが判定できずに通した（`LIB` = 共通関数を読めない／`JSON` = 入力を読めない・文字列の中に生の改行や制御文字がある／`GIT` = git が無い・git の判定に失敗／`SID` = session_id が不正〔`[A-Za-z0-9_-]` 以外・129 文字以上・空〕で宣言・戻しをしなかった／`MARK` = 宣言・戻しの印を書けなかった）
 
@@ -112,7 +114,7 @@ plugins/superpowers/                    obra/superpowers の写し（LICENSE は
 | 値 | 止まるもの |
 |---|---|
 | `1` か `all` | 全部 |
-| `planner-edit`・`subagent`・`session-start`・`skill-reminder`（カンマ区切りで複数可） | そのフックだけ |
+| `planner-edit`・`subagent`・`bash`・`session-start`・`skill-reminder`（カンマ区切りで複数可） | そのフックだけ |
 | 空・`0`・`false`・`no`・`off`・`none` | 止めない（全部動く） |
 | それ以外の値 | 全部（打ち間違いでも止まる側に倒す） |
 

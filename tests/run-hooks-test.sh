@@ -406,6 +406,49 @@ check "壊れた JSON は許可" guard-subagent allow '{"tool_name":'
 OUT=$(A "" Agent executor fable | bash "$TMP/nolib/hooks/guard-subagent" 2>&1)
 t "lib を読めないときは許可し hooks.log に 1 行" '! printf "%s" "$OUT" | grep -q deny && tail -n 1 "$HLOG" | grep -q "subagent	MITSUISHI-FAIL-LIB"'
 
+echo "── guard-bash ──"
+# BX <agent_type（空ならメイン）> <コマンド> : Bash の入力 JSON
+BX() {
+  local sub=""
+  [ -n "$1" ] && sub="\"agent_id\":\"a1\",\"agent_type\":\"$1\","
+  printf '{%s%s,"tool_name":"Bash","tool_input":{"command":"%s","description":"d"}}' "$sub" "$SID" "$(jstr "$2")"
+}
+for c in 'git status' 'git diff --stat' 'git log --oneline -5' 'git show HEAD' 'grep -rn "foo" src' 'sed -n 1,40p src/a.ts' \
+         'npm test --prefix server -- src/a.test.ts' 'npx tsc --noEmit -p client' 'npx eslint src/a.ts src/b.ts' 'node scripts/verify.mjs server' \
+         'grep -nE "a|b" src/a.ts' "grep -n 'x && y; z' src/a.ts" 'grep -n "a\\|b" src/a.ts' 'npm test --prefix server 2>&1' \
+         'echo "\$HOME"' "grep -n '\$(x)' a.ts" 'git log --format="%h %s"'; do
+  check "実行役の許可する形: $c" guard-bash allow "$(BX executor "$c")"
+done
+for c in 'npm test --prefix server | grep FAIL' 'npm test && npx tsc --noEmit' 'cd server; npm test' 'npm test || echo NG' \
+         'echo $(git rev-parse HEAD)' 'echo "$(date)"' 'echo `date`' 'cat <<EOF' 'grep x <<<"$v"' \
+         'sed -i s/a/b/ a.ts' 'sed -Ei "s/a/b/" a.ts' 'sed --in-place s/a/b/ a.ts' 'sed -n 1p a.ts -i' 'git diff "x" | head'; do
+  check "実行役の止める形: $c" guard-bash deny "$(BX executor "$c")"
+done
+check "改行で 2 本つないだコマンドは拒否" guard-bash deny \
+  "{\"agent_id\":\"a1\",\"agent_type\":\"executor\",$SID,\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git status\\ngit diff\"}}"
+t "改行の拒否文に行数" 'reason | grep -q "改行（2 行）"' "$(reason)"
+check "4096 文字を超えるコマンドは拒否" guard-bash deny "$(BX executor "grep -n $(printf 'a%.0s' $(seq 1 4200)) x")"
+check "ui-executor も対象" guard-bash deny "$(BX ui-executor 'npm test | grep x')"
+check "mitsuishi-dev:executor（名前空間つき）も対象" guard-bash deny "$(BX mitsuishi-dev:executor 'npm test | grep x')"
+check "mitsuishi-dev:ui-executor（名前空間つき）も対象" guard-bash deny "$(BX mitsuishi-dev:ui-executor 'a && b')"
+check "メインの Bash は止めない" guard-bash allow "$(BX "" 'npm test | grep x')"
+check "ほかのサブエージェント（Explore）は止めない" guard-bash allow "$(BX Explore 'npm test | grep x')"
+check "宣言していないセッションでも実行役は止める" guard-bash deny \
+  "{\"agent_id\":\"a1\",\"agent_type\":\"executor\",\"session_id\":\"nodecl\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"a && b\"}}"
+check "Bash 以外のツールは見ない" guard-bash allow \
+  "{\"agent_id\":\"a1\",\"agent_type\":\"executor\",$SID,\"tool_name\":\"PowerShell\",\"tool_input\":{\"command\":\"a | b\"}}"
+check "実行役の止める形（パイプ）" guard-bash deny "$(BX executor 'npm test --prefix server | grep -c FAIL')"
+R=$(reason)
+t "拒否文は 3 行・識別子・直し方・止めたもの・打ってよい形" \
+  '[ "$(printf "%s" "$R" | grep -o "\\\\n" | wc -l | tr -d " ")" = 2 ] && printf "%s" "$R" | grep -q "^\[MITSUISHI-BASH-001\]" && printf "%s" "$R" | grep -q "1 本ずつ打つか" && printf "%s" "$R" | grep -q "node scripts/verify.mjs" && printf "%s" "$R" | grep -q "止めたもの: executor の Bash で npm test --prefix server | grep -c FAIL（|（パイプ） を含む）" && printf "%s" "$R" | grep -q "打ってよい形: git status" && ! printf "%s" "$R" | grep -q MITSUISHI_HOOKS_OFF' "$R"
+t "拒否は hooks.log に 1 行" 'tail -n 1 "$HLOG" | awk -F"\t" "NF==5 && \$2==\"bash\" && \$3==\"MITSUISHI-BASH-001\" && \$4==\"Bash\"" | grep -q "grep -c FAIL"'
+check "壊れた JSON は許可" guard-bash allow '{"tool_name":'
+check "MITSUISHI_HOOKS_OFF=bash で止まる" guard-bash allow "$(BX executor 'a && b')" MITSUISHI_HOOKS_OFF=bash
+check "MITSUISHI_HOOKS_OFF=1 で止まる" guard-bash allow "$(BX executor 'a && b')" MITSUISHI_HOOKS_OFF=1
+check "MITSUISHI_HOOKS_OFF=subagent,planner-edit,session-start,skill-reminder では動く" guard-bash deny "$(BX executor 'a && b')" MITSUISHI_HOOKS_OFF=subagent,planner-edit,session-start,skill-reminder
+check "MITSUISHI_HOOKS_OFF=bash では編集ガードは動く" guard-planner-edit deny "$W" MITSUISHI_HOOKS_OFF=bash
+check "MITSUISHI_HOOKS_OFF=bash では再委託のガードは動く" guard-subagent deny "$(A "$SUB" Agent executor)" MITSUISHI_HOOKS_OFF=bash
+
 echo "── skill-reminder ──"
 # SK <スキル名> [<最上位に足す JSON>] : PreToolUse（Skill）の入力。UP <プロンプト> : UserPromptSubmit の入力
 SK() { printf '{"session_id":"t","hook_event_name":"PreToolUse",%s"cwd":"%s","tool_name":"Skill","tool_input":{"skill":"%s","args":"x"}}' "$2" "$(jstr "$OUTSIDE")" "$(jstr "$1")"; }
@@ -476,6 +519,9 @@ sr "$(UP "/cso 認証")"; t "プロンプト /cso は claude-security の決ま�
 sr "$(UP "/autoplan")"; t "プロンプト /autoplan の決まり" 'sr_ctx UserPromptSubmit "$AP"' "$SR_OUT"
 sr "$(UP "/qa http://localhost:3000")"; t "プロンプト /qa の決まり" 'sr_ctx UserPromptSubmit "$QA"' "$SR_OUT"
 sr "$(UP "/design-review")"; t "プロンプト /design-review の決まり" 'sr_ctx UserPromptSubmit "$QA"' "$SR_OUT"
+t "/design-review にはデザインのスキル 2 つ（design プラグイン・web-typography）を添える" 'sr_ctx UserPromptSubmit "design-critique・accessibility-review" && sr_ctx UserPromptSubmit "web-typography"' "$SR_OUT"
+sr "$(UP "/qa")"; t "/qa にはデザインのスキルを添えない" 'sr_ctx UserPromptSubmit "$QA" && ! printf "%s" "$SR_OUT" | grep -q web-typography' "$SR_OUT"
+sr "$(UP "/autoplan")"; t "/autoplan のデザインの段に design-critique と web-typography" 'sr_ctx UserPromptSubmit "design:design-critique と web-typography"' "$SR_OUT"
 sr "$(UP '/qa　全角の空白')"; t "プロンプトの語は全角の空白（\\u3000 の形）の前で切る" 'sr_ctx UserPromptSubmit "$QA"' "$SR_OUT"
 sr "$(UP '/qa　全角の空白')"; t "プロンプトの語は全角の空白（生の文字）の前で切る" 'sr_ctx UserPromptSubmit "$QA"' "$SR_OUT"
 sr "$(UP '/qa\\x')"; t "プロンプトの語は \\ の前で切る" 'sr_ctx UserPromptSubmit "$QA"' "$SR_OUT"
@@ -1183,11 +1229,11 @@ if command -v node >/dev/null 2>&1; then
     'node -e "const j=require(process.argv[1]);process.exit(j.env&&j.env.CLAUDE_CODE_SUBAGENT_MODEL===\"opus\"&&!(\"CLAUDE_CODE_SUBAGENT_MODEL_FORCE\" in j.env)?0:1)" "$ROOT/admin/managed-settings.json"'
 
   # hooks.json の matcher と timeout
-  t "hooks.json: SessionStart（startup|clear|compact・30 秒）・編集（10 秒）・Agent|Task（10 秒）・Skill と UserPromptSubmit（10 秒）" \
+  t "hooks.json: SessionStart（startup|clear|compact・30 秒）・編集（10 秒）・Agent|Task（10 秒）・Bash（10 秒）・Skill と UserPromptSubmit（10 秒）" \
     'node -e "
       const h=require(process.argv[1]).hooks;
       const one=(ev,m,cmd,to)=>{const e=(h[ev]||[]).filter(x=>x.matcher===m);return e.length===1&&e[0].hooks.length===1&&e[0].hooks[0].command.includes(cmd)&&e[0].hooks[0].timeout===to&&e[0].hooks[0].shell===\"bash\";};
-      process.exit(one(\"SessionStart\",\"startup|clear|compact\",\"hooks/session-start\",30)&&one(\"PreToolUse\",\"Edit|Write|MultiEdit|NotebookEdit\",\"hooks/guard-planner-edit\",10)&&one(\"PreToolUse\",\"Agent|Task\",\"hooks/guard-subagent\",10)&&one(\"PreToolUse\",\"Skill\",\"hooks/skill-reminder\",10)&&one(\"UserPromptSubmit\",undefined,\"hooks/skill-reminder\",10)&&Object.keys(h).length===3&&h.PreToolUse.length===3&&h.UserPromptSubmit.length===1?0:1)" "$CLAUDE_PLUGIN_ROOT/hooks/hooks.json"'
+      process.exit(one(\"SessionStart\",\"startup|clear|compact\",\"hooks/session-start\",30)&&one(\"PreToolUse\",\"Edit|Write|MultiEdit|NotebookEdit\",\"hooks/guard-planner-edit\",10)&&one(\"PreToolUse\",\"Agent|Task\",\"hooks/guard-subagent\",10)&&one(\"PreToolUse\",\"Bash\",\"hooks/guard-bash\",10)&&one(\"PreToolUse\",\"Skill\",\"hooks/skill-reminder\",10)&&one(\"UserPromptSubmit\",undefined,\"hooks/skill-reminder\",10)&&Object.keys(h).length===3&&h.PreToolUse.length===4&&h.UserPromptSubmit.length===1?0:1)" "$CLAUDE_PLUGIN_ROOT/hooks/hooks.json"'
 else
   skip "CI のスクリプト" "node が無い"
 fi
