@@ -7,9 +7,16 @@
 #     - 複数行のコマンド（改行で 2 本以上をつなぐ）
 #     - sed -i（--in-place、-Ei のような組み合わせも）
 #     - 4096 文字を超えて切り詰められたコマンド
-#   メイン・ほかのサブエージェント（Explore など）は止めない。宣言（/mitsuishi-dev:workflow）の有無に関係なく止める
+#   宣言（/mitsuishi-dev:workflow）の有無に関係なく止める
 #   （実行役の定義の本文の「打ってよい形」を機械で支える柵。止めても安全側にしか倒れないため）
 #   引用符は簡易に解釈する（\ の次の 1 文字を飛ばす・'…' と "…" を追う）。sed -i は文字列の中も拾う（既知の限界）
+#   MITSUISHI-BASH-002: 宣言したセッション（lib/common.sh の is_full）のメイン（agent_id が無い）の Bash で、次の 3 つだけを止める
+#     - cd <どこか> に &&・;・改行で続きをつないだもの（単独の cd は通す）
+#     - for・while・until の繰り返し（do まであるもの）
+#     - sed -i（--in-place、-Ei のような組み合わせも）
+#     どれもコマンドの位置（先頭か、引用符の外の &&・||・;・|・改行・( の直後）だけ。引用符・$(…)・コメントの中と << より後ろは見ない
+#     gstack の道具（gstack- で始まる語・skills/gstack）を含むコマンドは通す。迷う形・長いだけのコマンドも通す
+#   ほかのサブエージェント（Explore など）はどちらも止めない
 # 停止: MITSUISHI_HOOKS_OFF（1・all・bash。0・false・no・off・none は止めない。未知の値は全部止める）
 
 if [ -n "${MITSUISHI_HOOKS_OFF:-}" ]; then
@@ -39,8 +46,123 @@ if [ -z "$TOOL" ] || [ "$J_ERR" = 1 ]; then
 fi
 [ "$TOOL" = Bash ] || exit 0
 
+# scan_main <改行を残したコマンド> : メインで止める 3 つの形を探し、最初に当たったものを HIT に
+#   st = 今いる囲みの積み重ね（' " ` ( と、$(…)・<(…) は $）。$ の中は見ない
+#   pos = コマンドの位置／cds・seds = 今のコマンドが cd・sed／pend = cd がつなぎで終わった／loop = for などが始まった
+scan_main() {
+  local LC_ALL=C s="$1" n i=0 c d q p="" st="" pos=1 cds=0 seds=0 pend=0 loop=0 rest
+  local re_cd='^cd[[:blank:]]+[^[:space:];&|]' re_loop='^(for|while|until)([[:space:]]|\(\()' re_do='^do([[:space:]]|$)'
+  local re_end='^(fi|done|esac|else|elif|\})([[:space:];)]|$)' re_i='^(-[nErsuzb]*i|--in-place)'
+  HIT=""
+  # 3 つの形の語が無ければ 1 文字ずつ見ない
+  case "$s" in *cd[[:blank:]]*|*for*|*while*|*until*|*sed[[:blank:]]*) ;; *) return ;; esac
+  n=${#s}
+  while [ "$i" -lt "$n" ]; do
+    c="${s:i:1}"; q="${st: -1}"
+    if [ "$q" = "'" ]; then
+      [ "$c" = "'" ] && st="${st%?}"
+      p="$c"; i=$((i + 1)); continue
+    fi
+    d="${s:i+1:1}"
+    if [ "$c" = '\' ] && [ "$d" = $'\n' ]; then p=" "; i=$((i + 2)); continue; fi
+    if [ "$q" = '"' ] || [ "$q" = '`' ]; then
+      case "$c" in
+        '\') i=$((i + 1)) ;;
+        "$q") st="${st%?}" ;;
+        '`') st="$st\`" ;;
+        '$') [ "$d" = "(" ] && { st="$st\$"; i=$((i + 1)); c="("; } ;;
+      esac
+      p="$c"; i=$((i + 1)); continue
+    fi
+    # コメントは行の終わりまで飛ばす
+    if [ "$c" = "#" ]; then
+      case "$p" in
+        ''|[[:space:]]|[\;\&\|\(\)]) rest="${s:i}"; rest="${rest%%$'\n'*}"; i=$((i + ${#rest})); continue ;;
+      esac
+    fi
+    case "$st" in
+      *\$*) ;;
+      *)
+        case "$c" in
+          [[:space:]]) ;;
+          *)
+            if [ "$pend" = 1 ]; then
+              rest="${s:i}"; pend=0
+              case "$c" in
+                \;|\)) ;;
+                *) [[ $rest =~ $re_end ]] || { HIT="cd に続きをつないだ形"; return; } ;;
+              esac
+            fi
+            if [ "$pos" = 1 ]; then
+              pos=0
+              case "$c" in
+                c|f|w|u|d|s)
+                  rest="${s:i}"
+                  if [[ $rest =~ $re_cd ]]; then cds=1
+                  elif [[ $rest =~ $re_loop ]]; then loop=1
+                  elif [ "$loop" = 1 ] && [[ $rest =~ $re_do ]]; then HIT="for・while・until の繰り返し"; return
+                  else case "$rest" in sed[[:blank:]]*) seds=1 ;; esac
+                  fi ;;
+              esac
+            elif [ "$seds" = 1 ] && [ "$c" = "-" ]; then
+              case "$p" in
+                [[:space:]]) rest="${s:i}"; [[ $rest =~ $re_i ]] && { HIT="sed -i（ファイルの書き換え）"; return; } ;;
+              esac
+            fi ;;
+        esac
+        case "$c" in
+          \;|$'\n') pend=$((pend | cds)); cds=0; seds=0; pos=1 ;;
+          '&')
+            if [ "$d" = "&" ]; then pend=$cds; cds=0; seds=0; pos=1; i=$((i + 1))
+            else
+              # 2>&1・&>file はつなぎではない
+              case "$p$d" in [\<\>]*|*\>) ;; *) cds=0; seds=0 ;; esac
+            fi ;;
+          '|')
+            case "$p" in
+              '>') ;;
+              *) cds=0; seds=0; pos=1; case "$d" in '|'|'&') i=$((i + 1)) ;; esac ;;
+            esac ;;
+        esac ;;
+    esac
+    case "$c" in
+      '\') i=$((i + 1)) ;;
+      "'"|'"'|'`') st="$st$c" ;;
+      '<')
+        if [ "$d" = "<" ]; then
+          [ "${s:i+2:1}" = "<" ] || return   # ヒアドキュメント: ここより前だけを見る
+          i=$((i + 2))
+        fi ;;
+      '(')
+        case "$p" in
+          [\$\<\>=]) st="$st\$" ;;
+          *) case "$st" in *\$*) ;; *) cds=0; seds=0; pos=1 ;; esac; st="$st(" ;;
+        esac ;;
+      ')')
+        case "$q" in
+          '$') st="${st%?}" ;;
+          *) st="${st%?}"; case "$st" in *\$*) ;; *) cds=0; seds=0; pos=0 ;; esac ;;
+        esac ;;
+    esac
+    p="$c"; i=$((i + 1))
+  done
+}
+
+# メイン（agent_id が無い）: 宣言したセッションだけ、3 つの形を止める
+if [ -z "$J_AGENT_ID" ]; then
+  is_full || exit 0
+  _re='(^|[^A-Za-z0-9_-])gstack-|skills[/\\]gstack'
+  [[ $J_CMD_NL =~ $_re ]] && exit 0
+  scan_main "$J_CMD_NL"
+  [ -n "$HIT" ] || exit 0
+  one_line "$J_CMD"
+  [ "${#REPLY}" -gt 200 ] && REPLY="${REPLY:0:200}…"
+  deny "$HOOK" MITSUISHI-BASH-002 "$TOOL" "$REPLY" \
+    "メインのコマンドも、許可の確認が出やすい形（cd の連結・繰り返し・sed -i）では打ちません。場所は cd でなく git -C <dir>・npm --prefix <dir>・-p <dir> で渡す。-C などで渡せないときは、cd <dir> だけを 1 本で打ち、次の 1 本で本体を打つ（単独の cd は通る）。繰り返しは 1 本ずつ打つか、リポジトリのスクリプトに入れる。起動や完了を待つ繰り返しは、待つスクリプトを 1 本で呼ぶ。gstack の手順の中の繰り返しは飛ばさず、中身を 1 本ずつ打って同じ結果を取る。ファイルの書き換えは Edit・Write か実行役（executor）へ。" \
+    "止めたもの: メインの Bash で ${REPLY}（${HIT}）。bash -c などで包んで回避しないこと。"
+fi
+
 # 実行役の中だけ（入力の最上位に agent_id があり、agent_type が executor・ui-executor）
-[ -n "$J_AGENT_ID" ] || exit 0
 one_line "$J_AGENT_TYPE"; lower "${REPLY// /}"
 case "$REPLY" in
   executor|ui-executor|mitsuishi-dev:executor|mitsuishi-dev:ui-executor) AGENT="$REPLY" ;;

@@ -100,6 +100,7 @@ test('回数・パスのまとめ・本文や引数を出さない・last の更
     assert.match(section(report, '## 解決済みの候補'), /\| MITSUISHI-AGENT-002 \| 1 \|/);
     const never = section(report, '## 記録に一度も無いフック');
     assert.match(never, /MITSUISHI-AGENT-001 \| guard-subagent/);
+    assert.match(never, /MITSUISHI-BASH-002 \| guard-bash/); // 識別子はフックの本文から拾う
     assert.doesNotMatch(never, /SKILL-001|EDIT-001/); // 期間の外でも記録があれば出さない
 
     const memo = section(report, '## メモの再発');

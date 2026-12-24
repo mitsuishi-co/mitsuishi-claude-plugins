@@ -4,6 +4,7 @@
 #   バイト数: デコードした後のバイト数（\uXXXX は UTF-8 のバイト数。サロゲートは 2 ずつ）
 #   切り詰め: 値を切り詰めたら 1
 #   値: 文字列は簡易デコード（改行・タブは空白に置換、\uXXXX はそのまま）。512 文字で切る。
+#       tool_input.command の改行だけは空白でなく 0x1E の 1 文字にする（読む側で改行の位置を見るため。生の 0x1E は不正な JSON なので紛れない）
 #       ただし tool_input.file_path・tool_input.notebook_path・tool_input.command・cwd は 4096 文字まで切り詰めない
 # 上限を超えた残りは、64KB ずつまとめて行数とバイト数だけを数える（1 文字ずつ見ない速い経路）。
 # 文字列の中の生の制御文字（改行・タブを含む）・不正なエスケープは不正な JSON とみなす。
@@ -11,7 +12,7 @@
 # 壊れた JSON でも止まらない（途中までを出し、最後に __error__ の行を出して終わる）。
 
 BEGIN {
-  CAP = 512; FULLCAP = 4096; CH = 65536
+  CAP = 512; FULLCAP = 4096; CH = 65536; NLC = " "
   CTRL = "[" sprintf("%c", 1) "-" sprintf("%c", 31) "]"
   HEX = "0123456789abcdef"
   # 入力全体を一括で読む（1 行ずつの連結は行の多い入力で遅い）。gawk は RS = "^$" で全体が 1 レコードになる。
@@ -46,7 +47,9 @@ function val(p,  c) {
   if (c == "{") obj(p)
   else if (c == "[") arr(p)
   else if (c == "\"") {
+    if (p == "tool_input.command") NLC = sprintf("%c", 30)
     str(p == "tool_input.file_path" || p == "tool_input.notebook_path" || p == "tool_input.command" || p == "cwd" ? FULLCAP : CAP)
+    NLC = " "
     emit(p, SL, SB, ST, SV)
   }
   else prim(p)
@@ -120,7 +123,7 @@ function str(cap,  c, d, v, len, nl, bytes, lastnl, nonempty, closed) {
     if (c < " ") ERR = 1
     if (c == "\\") {
       d = substr(s, i + 1, 1)
-      if (d == "n") { nl++; c = " "; lastnl = 1; bytes++; i += 2 }
+      if (d == "n") { nl++; c = NLC; lastnl = 1; bytes++; i += 2 }
       else if (d == "t" || d == "r") { c = " "; lastnl = 0; bytes++; i += 2 }
       else if (d == "b" || d == "f") { c = ""; lastnl = 0; bytes++; i += 2 }
       else if (d == "u") { c = "\\u" substr(s, i + 2, 4); bytes += ubytes(substr(s, i + 2, 4)); lastnl = 0; i += 6 }

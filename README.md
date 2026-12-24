@@ -10,7 +10,7 @@
 - **CLAUDE.md に「mitsuishi-dev の決まりに従う」と書いている人は、「宣言したとき（`/mitsuishi-dev:workflow`）だけ従う」に直してください**（宣言が無ければ、CLAUDE.md にあっても既定〔無効〕で進みます）
 - **社内の決まりで進めたいときは、プロンプトの先頭に `/mitsuishi-dev:workflow` と打ちます**（宣言。他に同名のスキルが無ければ短い形 `/workflow` でも可）。そのセッションだけ社内の決まりが入り、依頼の作業を `/autoplan` → 実行役で実装 → `/review` →（`/cso`）→ `/qa` →（`/design-review`）まで聞かずに回します。メインのコード編集は `MITSUISHI-EDIT-001` で止まり、gstack の段を呼ぶとその段の決まりが添えられます。画面に「社内の決まり: 有効（/mitsuishi-dev:light で戻す）」と 1 行出ます。会話の要約（compact）の後も続きます
 - **戻すときは `/mitsuishi-dev:light`**（他に同名のスキルが無ければ `/light` でも可）と打ちます。画面に「社内の決まり: 無効に戻した」と出ます。切り替えはプロンプトの先頭のコマンドだけで判定します（文中の語では切り替えません）
-- 宣言の有無に関係なく常に止まるもの: Claude の設定・エージェント定義の編集（`MITSUISHI-EDIT-002`）・実行役からの再委託（`MITSUISHI-AGENT-001`）・advisor 以外への最上位モデルの指定（`MITSUISHI-AGENT-002`）・`gstack-upgrade`（`MITSUISHI-SKILL-001`）。gstack の裏の導入・更新も既定で動きます
+- 宣言の有無に関係なく常に止まるもの: Claude の設定・エージェント定義の編集（`MITSUISHI-EDIT-002`）・実行役からの再委託（`MITSUISHI-AGENT-001`）・advisor 以外への最上位モデルの指定（`MITSUISHI-AGENT-002`）・`gstack-upgrade`（`MITSUISHI-SKILL-001`）・実行役の Bash の連結など（`MITSUISHI-BASH-001`）。gstack の裏の導入・更新も既定で動きます
 - 宣言はセッション（session_id）ごとです（印は PC の中の `~/.claude/mitsuishi-dev/full/<session_id>`。30 日を超えた印は次に印を置くときに片付けます）。新しいセッションでは既定に戻ります。**`/clear` や resume（再開）の後は宣言し直してください**（session_id が変わると印が引き継がれません。変わるかどうかは確かめていません）
 - **週 1 回の見直し**: 前回から 7 日以上たつと（node のある PC）、セッション開始時に「決まりの見直しの時期」と入り、今の依頼が一区切りしたところで AI が手順（`skills/workflow/review.md`）に沿って記録を数え、決まりを良くする案を表で出します（手で回すときは、`/mitsuishi-dev:workflow` と宣言して「決まりの見直し」と頼みます）。決まりは自動で書き換えません。会話の本文・コマンドの引数・メモの本文は拾いません
 
@@ -58,7 +58,7 @@
   - メイン（プランナー）と実行役（サブエージェント）の分担。モデルは別名で書き、対応表は `MODELS.md` の 1 か所
   - エージェント `executor`（実行役）・`ui-executor`（画面専用の実行役、起動時に frontend-design を読み込む）・`advisor`（相談役）・`outside-voice`（外部レビュー役）
   - 社内の決まり（ワークフロー規則の注入・メインのコード編集の止め・段の決まりの文）は既定で無効で、`/mitsuishi-dev:workflow` と宣言したセッションだけ有効（`/mitsuishi-dev:light` で戻す）
-  - フックで止めるのは、メインのコード編集（宣言したセッションだけ）・メインによる Claude の設定とエージェント定義の編集・実行役からの再委託・advisor 以外への最上位モデルの指定・実行役の Bash の連結など・`gstack-upgrade` のスキルの起動だけ（下の「フックに止められたとき」）。フックは促しであり仕切りではない（Bash・PowerShell 経由の書き換え、2 行 Edit の連打、model を定義にも持たない起動は止めない）
+  - フックで止めるのは、メインのコード編集（宣言したセッションだけ）・メインによる Claude の設定とエージェント定義の編集・実行役からの再委託・advisor 以外への最上位モデルの指定・実行役の Bash の連結など・メインの Bash の `cd` の連結と繰り返しと `sed -i`（宣言したセッションだけ）・`gstack-upgrade` のスキルの起動だけ（下の「フックに止められたとき」）。フックは促しであり仕切りではない（Bash・PowerShell 経由の書き換え、2 行 Edit の連打、model を定義にも持たない起動は止めない）
   - 宣言したセッションで `/review`・`/cso`・`/autoplan`・`/qa`・`/design-review` を呼ぶ瞬間（Skill の起動・プロンプト先頭のスラッシュコマンド）に、その段の社内の決まりを 1〜2 行添える。`/gstack-upgrade` は止める（`MITSUISHI-SKILL-001`）
   - セッション開始時に、既定は「社内の決まりは既定で無効」の案内と gstack の状態だけを、社内の決まりが有効なセッション（compact の後・管理者が既定を有効にしたとき）はワークフロー規則と `MODELS.md` と gstack の状態を注入し、どのフォルダで始めても（git があれば）gstack の導入・毎日の更新を裏で行う（セッションは待たない）
   - スキル `workflow`（ワークフロー規則と、決まりの週 1 回の見直し）・`light`（既定に戻す）
@@ -81,7 +81,7 @@ plugins/mitsuishi-dev/
   hooks/session-start                   ルールと状態の注入、裏の gstack の導入・更新の起動
   hooks/guard-planner-edit              メインのコード編集・Claude の設定とエージェント定義の編集を止める
   hooks/guard-subagent                  再委託と最上位モデルの誤指定を止める
-  hooks/guard-bash                      実行役の Bash の連結・$(・heredoc・sed -i を止める
+  hooks/guard-bash                      実行役の Bash の連結・$(・heredoc・sed -i と、宣言したセッションのメインの cd の連結・繰り返し・sed -i を止める
   hooks/skill-reminder                  宣言（/mitsuishi-dev:workflow）と戻し（/mitsuishi-dev:light）、gstack の段の決まりを添え、gstack-upgrade を止める
   hooks/lib/common.sh                   共通関数（JSON の読み取り・git の判定・ログ・拒否文）
   hooks/lib/gstack-bg.sh                gstack の導入・更新（裏で動く。状態ファイル・ロック・打ち切り）
@@ -103,12 +103,13 @@ plugins/superpowers/                    obra/superpowers の写し（LICENSE は
 
 拒否文の 1 行目の識別子で見分けます。どれも PC の中の `~/.claude/mitsuishi-dev/hooks.log` に 1 行残ります。
 
-- **`MITSUISHI-EDIT-001`**: `/mitsuishi-dev:workflow` と宣言したセッションで、メイン（プランナー）が git のリポジトリの中のコードを直接編集しようとした（宣言しないセッションでは止めない）。実行役（`executor`、画面は `ui-executor`）に指示書を渡して委任する。次のものは止めない: 文書（`*.md`・`*.markdown`、ファイル名がちょうど `VERSION`・`CHANGELOG`・`TODOS` か、それに `.md`・`.txt` が付いたもの。`todos.ts` などは文書に入らない）／old_string・new_string がどちらも 2 行以内かつ 300 バイト以内の Edit（`replace_all` を除く。MultiEdit は合計で 2 行・300 バイト）／git の外のファイル。2 行ずつに分けて回避しない
+- **`MITSUISHI-EDIT-001`**: `/mitsuishi-dev:workflow` と宣言したセッションで、メイン（プランナー）が git のリポジトリの中のコードを直接編集しようとした（宣言しないセッションでは止めない）。実行役（`executor`、画面は `ui-executor`）に指示書を渡して委任する。次のものは止めない: 文書（`*.md`・`*.markdown`、ファイル名がちょうど `VERSION`・`CHANGELOG`・`TODOS` か、それに `.md`・`.txt` が付いたもの。`todos.ts` などは文書に入らない）／old_string・new_string がどちらも 2 行以内かつ 300 バイト以内の Edit（`replace_all` を除く。MultiEdit は合計で 2 行・300 バイト）／計画の作業用ファイル（`.gstack/tmp/` の下）／git の外のファイル。2 行ずつに分けて回避しない
 - **`MITSUISHI-EDIT-002`**: メインが Claude の設定・エージェント定義・ガード自身・git の管理フォルダを編集しようとした。対象は、パスに `.claude/` を含む `settings*.json`／`.claude/agents/` の下（サブフォルダも）／`.claude/plugins/` の下すべて／`.claude.json`／`.mcp.json`／このプラグイン自身のフォルダの下／プラグインの `agents/` の下／パスに `/.git/` を含むもの（git のフックや設定）／長すぎて切り詰められたパス。パスは判定の前に正規化する（`\` を `/` に、`//`・`/./`・`..` をつぶす、末尾のドット・空白と `:` 以降（代替データストリーム）を落とす、大文字小文字を区別しない）。git の内外・行数・文書の例外に関係なく止める（AI が自分でガードを外したり、最上位モデルの制限を回り込んだりしないため）。利用者が手で直すか、実行役に回す
 - **`MITSUISHI-AGENT-001`**: 実行役（サブエージェント）がさらにサブエージェントを起動しようとした（再委託禁止）。実行役は自分の手で行い、分ける必要があれば「要判断」としてメインに返す
 - **`MITSUISHI-AGENT-003`**: `/mitsuishi-dev:workflow` と宣言したセッション（管理設定の `MITSUISHI_DEFAULT=full` なら印の無いセッションも）で、`executor`・`ui-executor`（`mitsuishi-dev:` つきも）を `model` なしで起こした。調査は `haiku`、仕様が固まった実装・画面は `sonnet`、設計判断を含む実装・それ以外の画面は `opus` を指定する。宣言していないセッションでは止めない
 - **`MITSUISHI-AGENT-002`**: `advisor` 以外に最上位モデルを指定した（`MODELS.md` の `TOP_ALIASES` の別名か `TOP_PREFIXES` の正式名の前方一致）。`model` を省いたときは、エージェント定義（プロジェクトの `.claude/agents/`（cwd から git のルートまで上って探す）・`~/.claude/agents/`（どちらもサブフォルダも）・`~/.claude/plugins/` の下の各プラグインの `agents/`）から frontmatter の `name:` が一致するもの（`<プラグイン>:<名前>` ならそのプラグインのもの）を探し、その `model` で判定する（YAML のコメント・引用符は取り除く）。advisor として通すのは `advisor` と `mitsuishi-dev:advisor` だけ。実行役には `opus`・`sonnet`・`haiku` を指定する
-- **`MITSUISHI-BASH-001`**: 実行役（`executor`・`ui-executor`、`mitsuishi-dev:` つきも）が Bash で、許可の確認が出やすい形を打とうとした（宣言の有無に関係なく止める。メインと、ほかのサブエージェントは止めない）。止める形: 引用符の外の `&&`・`||`・`|`・`;`・`<<`／`$(`・バッククォート（`'…'` の中は除く）／改行で 2 行以上／`sed -i`／4096 文字を超えるコマンド。1 本ずつ打つか、絞り込み・連結・繰り返しをリポジトリの検査の入口スクリプト（例 `node scripts/verify.mjs <範囲>`）の中で行う。打ってよい形はワークフロー規則の「確認が出ないコマンドの書き方」。誤検知（引用符の中の `sed -i`・複数行のコミットメッセージなど）は DECISIONS の 4-6 に既知の限界として書いた
+- **`MITSUISHI-BASH-001`**: 実行役（`executor`・`ui-executor`、`mitsuishi-dev:` つきも）が Bash で、許可の確認が出やすい形を打とうとした（宣言の有無に関係なく止める。ほかのサブエージェントは止めない。メインは下の `MITSUISHI-BASH-002`）。止める形: 引用符の外の `&&`・`||`・`|`・`;`・`<<`／`$(`・バッククォート（`'…'` の中は除く）／改行で 2 行以上／`sed -i`／4096 文字を超えるコマンド。1 本ずつ打つか、絞り込み・連結・繰り返しをリポジトリの検査の入口スクリプト（例 `node scripts/verify.mjs <範囲>`）の中で行う。打ってよい形はワークフロー規則の「確認が出ないコマンドの書き方」。誤検知（引用符の中の `sed -i`・複数行のコミットメッセージなど）は DECISIONS の 4-6 に既知の限界として書いた
+- **`MITSUISHI-BASH-002`**: `/mitsuishi-dev:workflow` と宣言したセッションで、メインが Bash で確認の出やすい形を打とうとした（宣言しないセッションでは止めない）。止める形は 3 つだけ: `cd <どこか>` に `&&`・`;`・改行で続きをつないだもの／`for`・`while`・`until` の繰り返し／`sed -i`。場所は `git -C <dir>`・`npm --prefix <dir>`・`-p <dir>` で渡し（渡せないときは `cd <dir>` だけを 1 本で打ってから本体を打つ）、繰り返しは 1 本ずつ打つかリポジトリのスクリプトに入れ、書き換えは Edit・Write か実行役に回す。単独の `cd`・パイプ・`$(…)`・heredoc・`cd` の無い連結・引用符の中の文字・gstack の道具（`gstack-…`・`skills/gstack`）を含むコマンドは止めない
 - **`MITSUISHI-SKILL-001`**: `gstack-upgrade` のスキルを呼ぼうとした。gstack は固定の版を使い、更新はプラグインが自動で行う（下の「更新の仕組み」）。プロンプトに `/gstack-upgrade` と打ったときは止めず、「実行しない」決まりを添えるだけ
 - `MITSUISHI-FAIL-*`（ログだけ）: フックが判定できずに通した（`LIB` = 共通関数を読めない／`JSON` = 入力を読めない・文字列の中に生の改行や制御文字がある／`GIT` = git が無い・git の判定に失敗／`SID` = session_id が不正〔`[A-Za-z0-9_-]` 以外・129 文字以上・空〕で宣言・戻しをしなかった／`MARK` = 宣言・戻しの印を書けなかった）
 
