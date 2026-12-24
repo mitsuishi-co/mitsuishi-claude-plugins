@@ -32,13 +32,13 @@
 ## 4a. 既定と宣言（2.5.0。利用者の決定 2026-11-10。「全部が遅い」という声を受けて既定を反対にした）
 
 - **社内の決まりは既定で無効**。何も言わないセッションでは、ワークフロー規則（SKILL.md・MODELS.md）を注入せず、メインのコード編集を止めず（`MITSUISHI-EDIT-001` は効かない）、gstack の段の決まりの文も出さない。CLAUDE.md などに社内の決まりに従うとあっても、宣言が無ければ既定で進める（session-start の既定の文に書く。利用者には CLAUDE.md を「宣言したときだけ」に直すよう README で頼む）
-- **宣言で有効にする**: UserPromptSubmit で、プロンプトの先頭の語（前後の空白・BOM を除き、空白・全角の空白・`\` で切る。大文字小文字は区別しない）が `/mitsuishi-dev:workflow` か `/workflow` なら、印 `~/.claude/mitsuishi-dev/full/<session_id>` を置き（`light/<session_id>` は消す）、`additionalContext` で添える。添えるのは、先頭の「このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（/cso）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light」・「フックの状態ファイルを作る・消す操作で決まりを外さない（外すのは利用者の /mitsuishi-dev:light だけ）」・案内 3 行・MODELS.md だけ（SKILL.md の本文は Claude Code がスキルとして読み込むので、二重に入れない）。SKILL.md の本文も、宣言されたら最初の依頼から工程を自動で回すと読める書き方にする。以後そのセッションでは `MITSUISHI-EDIT-001` と段の決まりの文が効く
+- **宣言で有効にする**: UserPromptSubmit で、プロンプトの先頭の語（前後の空白・BOM を除き、空白・全角の空白・`\` で切る。大文字小文字は区別しない）が `/mitsuishi-dev:workflow` か `/workflow` なら、印 `~/.claude/mitsuishi-dev/full/<session_id>` を置き（`light/<session_id>` は消す）、`additionalContext` で添える。添えるのは、先頭の「このセッションは社内の決まりで進める。依頼の作業は /autoplan → 実行役で実装 → /review →（/cso）→ /qa →（/design-review）を聞かずに最後まで回す。戻すには /mitsuishi-dev:light」・「フックの状態ファイルを作る・消す操作で決まりを外さない（外すのは利用者の /mitsuishi-dev:light だけ）」・案内 3 行・MODELS.md だけ（SKILL.md の本文は Claude Code がスキルとして読み込むので、二重に入れない）。SKILL.md の本文も、宣言されたら最初の依頼から工程を自動で回すと読める書き方にする。以後そのセッションでは `MITSUISHI-EDIT-001`・`MITSUISHI-AGENT-003`・`MITSUISHI-BASH-002` と段の決まりの文が効く
 - **戻す**: 先頭の語が `/mitsuishi-dev:light` か `/light` なら `full/<session_id>` を消し（既定が有効なら `light/<session_id>` を置き）、1 行で知らせる
 - **利用者に状態を見せる**: 宣言・戻し・compact・clear の後に有効のまま注入し直したときは、`systemMessage` で 1 行出す（「社内の決まり: 有効（/mitsuishi-dev:light で戻す）」「社内の決まり: 無効に戻した」）。session-start で gstack の失敗・注意の 1 行と同時なら改行でつなぐ
 - 案内の正は `/mitsuishi-dev:workflow`・`/mitsuishi-dev:light`。短い形 `/workflow`・`/light` は「他に同名のスキルが無ければ使える」と添える程度にする
 - 切り替えは先頭のコマンドだけで判定する（文中の語では切り替えない。既定が軽いので「軽量モード」などの語で入る仕組みは要らない）。切り替えるのは利用者だけ: `workflow`・`light` のスキルは `disable-model-invocation: true`（`workflow` の description も「必ず従う」をやめ、モデルが自分で読み込んで既定が重くならないようにする）。`/full` のスキルは作らない
 - **管理者の既定の反転**: 環境変数 `MITSUISHI_DEFAULT`（管理設定の `env` で入れる）が `full`（空白・大文字小文字は区別しない）なら、印が無くても既定で有効。`/mitsuishi-dev:light` は外す印 `~/.claude/mitsuishi-dev/light/<session_id>` を置いて外し、宣言はそれを消して戻す。それ以外の値・未設定は既定で無効。判定（lib/common.sh の `is_full`）は外部コマンドなしで、既定が無効なら `full/<id>` の、有効なら `light/<id>` の存在確認 1 回だけ。session_id が不正なら印を見ず既定のまま。既定が有効のときは session-start が起動のたびに全文を注入する
-- **印に関係なく常に効く**: `MITSUISHI-EDIT-002`・`MITSUISHI-SKILL-001`・`MITSUISHI-AGENT-001`（実行役の再委託止め）・`MITSUISHI-AGENT-002`（最上位モデル止め）・session-start の gstack の裏の導入・更新と状態行。`MITSUISHI_HOOKS_OFF` の挙動は変えない
+- **印に関係なく常に効く**: `MITSUISHI-EDIT-002`・`MITSUISHI-SKILL-001`・`MITSUISHI-AGENT-001`（実行役の再委託止め）・`MITSUISHI-AGENT-002`（最上位モデル止め）・`MITSUISHI-BASH-001`（実行役の Bash の形）・session-start の gstack の裏の導入・更新と状態行。`MITSUISHI_HOOKS_OFF` の挙動は変えない
 - session_id は `[A-Za-z0-9_-]` だけ・1〜128 文字・切り詰めなしのときだけ使う。外れたら切り替えず（既定のまま）、ログに 1 行（`MITSUISHI-FAIL-SID`）。印を書けなければログに 1 行（`MITSUISHI-FAIL-MARK`）と、切り替えられなかった旨を添える
 - 印を置くときに、30 日（43200 分）を超えた古い印を片付ける（`find -mmin +43200`。切り替えのときだけ外部コマンドを起動する）
 - session-start は有効なら（compact で動いたときも）全文（先頭の 2 行・案内 3 行・SKILL.md・MODELS.md）を注入し直し、無効なら「社内の決まり（mitsuishi-dev）は既定で無効。使うときは /mitsuishi-dev:workflow（他に同名のスキルが無ければ /workflow でも可）。」・「CLAUDE.md などに社内の決まり（mitsuishi-dev）に従うとあっても、宣言が無ければ既定（無効）で進める。」・フックに止められたら利用者に相談する旨と gstack の状態だけを注入する（既定が有効で外したセッションは「このセッションでは社内の決まりを外している」）
@@ -53,10 +53,10 @@
 - 印は PC の中のファイルなので、Bash などで作る・消すと切り替わる（フックは事故防止の柵で、攻撃への防御ではない。注入文で「状態ファイルの操作で外さない」と添える。パスは AI が読む文に書かない）
 - 他に同名の `workflow`・`light` スキルがあると、短い形 `/workflow`・`/light` は別のスキルを起動することがある（フックは先頭の語だけを見るので、印は切り替わる）。案内は `/mitsuishi-dev:` 付きを正にする
 
-## 4. フック（止めるのは 3 つと gstack-upgrade。gstack の段の決まりを添えるものが 1 つ。フックは促しであり仕切りではない）
+## 4. フック（止めるのは編集・サブエージェントの起動・Bash の形と gstack-upgrade。gstack の段の決まりを添えるものが 1 つ。フックは促しであり仕切りではない）
 
 止めるもの:
-1. **メインのコード編集**（`MITSUISHI-EDIT-001`）: 宣言したセッション（4a）だけ。git のリポジトリの中のファイルだけが対象。文書（`*.md`・`*.markdown`、ファイル名がちょうど VERSION・CHANGELOG・TODOS か、それに `.md`・`.txt` が付いたもの）は通す。Edit で old_string・new_string がどちらも 2 行以内かつ 300 バイト以内なら通す（replace_all は除く）。MultiEdit は各 edit の行数の合計が 2 行以内かつ合計 300 バイト以内なら通す。Write と NotebookEdit のコードは止める。パスは切り詰めずに判定し、読み取りで切り詰められたパスは例外に入れない
+1. **メインのコード編集**（`MITSUISHI-EDIT-001`）: 宣言したセッション（4a）だけ。git のリポジトリの中のファイルだけが対象。文書（`*.md`・`*.markdown`、ファイル名がちょうど VERSION・CHANGELOG・TODOS か、それに `.md`・`.txt` が付いたもの）は通す。Edit で old_string・new_string がどちらも 2 行以内かつ 300 バイト以内なら通す（replace_all は除く）。MultiEdit は各 edit の行数の合計が 2 行以内かつ合計 300 バイト以内なら通す。Write と NotebookEdit のコードは止める。計画の作業用ファイル（正規化した後のパスに `/.gstack/tmp/` を含むもの）は通す（2.8.0。14 日で止めた 8 回のうち 6 回がこれだったため。EDIT-002 の判定が先で、`.gstack` のほかの下は通さない）。パスは切り詰めずに判定し、読み取りで切り詰められたパスは例外に入れない
 1b. **メインによる Claude の設定・エージェント定義・ガード自身の編集**（`MITSUISHI-EDIT-002`、2026-11-07 /review で追加・2 回目で拡大）: 次は git の内外・行数・文書の例外に関係なく止める（AI が自分でガードを外したり、最上位モデルの制限を回り込んだりしないため）。直すときは利用者が手で直すか、実行役に回す
    - パスに `.claude/` を含む `settings*.json`、`.claude/agents/` の下（サブフォルダも）、`.claude/plugins/` の下すべて、`.claude.json`、`.mcp.json`、このプラグイン自身のフォルダの下、プラグインの `agents/` の下
    - パスに `/.git/` を含むもの（git のフックや設定）
@@ -79,12 +79,18 @@
 - ロックの生死判定（`kill -0`）は同じ MSYS の中でしか効かない
 - SessionStart は resume を対象にしない（意図した動作。再開した会話には前回の注入が残っているため）
 
-6. **実行役の Bash の形**（`MITSUISHI-BASH-001`、2.6.0。`hooks/guard-bash`）: 実行役（入力の最上位に `agent_id` があり、`agent_type` が `executor`・`ui-executor`・名前空間つき）の Bash で、許可の確認が出やすい形を止める。言葉の禁止では長い作業の途中で崩れ、確認で作業が止まる事故が 13 回続いたため、打ってよい形を少数に絞り（ワークフロー規則の「確認が出ないコマンドの書き方」）、外れる形を機械で止める。宣言（4a）の有無に関係なく止める（実行役の定義の本文と同じ決まりで、止めても安全側にしか倒れないため）。メイン・ほかのサブエージェントは止めない
+6. **実行役の Bash の形**（`MITSUISHI-BASH-001`、2.6.0。`hooks/guard-bash`）: 実行役（入力の最上位に `agent_id` があり、`agent_type` が `executor`・`ui-executor`・名前空間つき）の Bash で、許可の確認が出やすい形を止める。言葉の禁止では長い作業の途中で崩れ、確認で作業が止まる事故が 13 回続いたため、打ってよい形を少数に絞り（ワークフロー規則の「確認が出ないコマンドの書き方」）、外れる形を機械で止める。宣言（4a）の有無に関係なく止める（実行役の定義の本文と同じ決まりで、止めても安全側にしか倒れないため）。ほかのサブエージェントは止めない。メインは次の 7 の形だけ
    - 止める形: 引用符の外の `&&`・`||`・`|`・`;`・`<<`（ヒアドキュメント・ヒアストリング）、引用符の外と `"…"` の中の `$(`・バッククォート、改行で 2 行以上のコマンド、`sed -i`（`-Ei` のような組み合わせ・`--in-place` も）、4096 文字を超えて切り詰められたコマンド
    - 引用符は簡易に解釈する（`\` の次の 1 文字を飛ばす、`'…'` と `"…"` を追う）。特別な文字が無いコマンドは 1 文字ずつ見ない
    - 既知の限界: `sed -i` は引用符の中でも拾う（`grep -n " sed -i" x` のような形）／引用符の中の改行（複数行のコミットメッセージなど）も複数行として止める／`\uXXXX` で送られた記号は見ない／PowerShell のツールは見ない（引用符・エスケープの決まりが違うため）／`bash -c "a; b"` のように 1 本に見せた連結は、`"…"` の中の `;` を見ないので通る（柵であって防御ではない）
 
-止めないもの（限界として明記）: Bash・PowerShell 経由の書き換え・2 行 Edit の連打・model を定義にも持たない起動（管理設定の `CLAUDE_CODE_SUBAGENT_MODEL=opus` で opus になる）・Windows の 8.3 形式の短い名前（`CLAUDE~1` など）で書いたパス（判定のたびに外部コマンドで変換すると遅くなるため）・定義が `model: inherit` のエージェント（メインのモデルを継ぐ。フックからはメインのモデルが分からないため）。git の判定は所有者の確認を外す（`safe.directory='*'`。所有者の違うフォルダでガードが黙って外れないため。代わりに他人が置いた上位の `.git` で「中」と判定され、止まりすぎる側に倒れることがある）。
+7. **メインの Bash の形**（`MITSUISHI-BASH-002`、2.8.0。`hooks/guard-bash`）: 宣言したセッション（4a。`is_full`）のメイン（`agent_id` が無い）だけ。メインも確認の出る形を 16 回繰り返したため。gstack の手順は連結・`$(…)`・複数行を使うので、実行役と同じ全部は効かせず、次の 3 つに絞る
+   - 止める形: ① `cd <どこか>` に `&&`・`;`・改行で続きをつないだもの（単独の `cd` は通す）② `for`・`while`・`until` の繰り返し（`do` まであるもの）③ `sed -i`（`-Ei`・`--in-place` も）。どれもコマンドの位置（先頭か、引用符の外の `&&`・`||`・`;`・`|`・改行・`(` の直後）にあるものだけ
+   - 通すもの: パイプ・`$(…)`・heredoc・`cd` の無い連結。`gstack-` で始まる語か `skills/gstack` を含むコマンドは全体を通す
+   - 見ない所: 引用符・バッククォート・`$(…)`・`<(…)` の中、コメント、`<<`（heredoc）より後ろ、4096 文字より後ろ（長さだけでは止めない）
+   - 既知の限界（迷う形は通す）: `cd x || exit 1; …`・`cd x | …`・`cd x & …` は `cd` の直後のつなぎが違うので通る／`then`・`do`・`{`・`VAR=値`・`sudo`・`xargs`・`find -exec` の後ろの `cd`・`sed -i` は通る／heredoc の後ろに続けた `cd … && …` は通る／`bash -c "…"` の中は見ない／`$'…\'…'` の引用符は読み違えることがある／gstack の手順の bash の例のうち、gstack の語が出ずに止まるものが 9 個ある（2026-12-24 に 870 個を通して数えた。`/qa`・`/design-review` が参照する test-bootstrap・qa-patterns を含む）。拒否文で、飛ばさず 1 本ずつ打つよう案内する
+
+止めないもの（限界として明記）: Bash（6・7 の `sed -i` を除く）・PowerShell 経由の書き換え・2 行 Edit の連打・model を定義にも持たない起動（管理設定の `CLAUDE_CODE_SUBAGENT_MODEL=opus` で opus になる）・Windows の 8.3 形式の短い名前（`CLAUDE~1` など）で書いたパス（判定のたびに外部コマンドで変換すると遅くなるため）・定義が `model: inherit` のエージェント（メインのモデルを継ぐ。フックからはメインのモデルが分からないため）。git の判定は所有者の確認を外す（`safe.directory='*'`。所有者の違うフォルダでガードが黙って外れないため。代わりに他人が置いた上位の `.git` で「中」と判定され、止まりすぎる側に倒れることがある）。
 
 git の判定: 対象ファイルのパスの `\` を `/` に直し、存在するフォルダまで親へ上がる（最大 64 回、dirname が変わらなくなったら終わり）。そこで `git -c safe.directory='*' -C <d> rev-parse --is-inside-work-tree` を実行し、`true` なら止める対象。「not a git repository」なら通す。git が無い・その他の失敗は通して、ログに 1 行残す。シンボリックリンクは解決しない。
 
@@ -92,7 +98,7 @@ git の判定: 対象ファイルのパスの `\` を `/` に直し、存在す�
 
 失敗の扱い: lib を読めない・JSON を読めない・session_id が不正なときは通す（宣言は既定のまま）（全員の作業を止めない）が、ログに 1 行残す。
 
-停止: 環境変数 `MITSUISHI_HOOKS_OFF` の 1 つだけ。`1`・`all` = 全フック、`planner-edit`・`subagent`・`session-start`・`skill-reminder` をカンマ区切りで指定するとそのフックだけ。空白・大文字小文字は正規化し、`0`・`false`・`no`・`off`・`none` は「止めない」、それ以外の未知の値は全部止める。判定は各フックの最初（lib を読む前）。全員を止めるときは管理者が管理設定の `env` に足す（効くことを導入時に実機で確かめる）。それも効かない旧版では `enabledPlugins` の `mitsuishi-dev@mitsuishi` を false にする。
+停止: 環境変数 `MITSUISHI_HOOKS_OFF` の 1 つだけ。`1`・`all` = 全フック、`planner-edit`・`subagent`・`bash`・`session-start`・`skill-reminder` をカンマ区切りで指定するとそのフックだけ。空白・大文字小文字は正規化し、`0`・`false`・`no`・`off`・`none` は「止めない」、それ以外の未知の値は全部止める。判定は各フックの最初（lib を読む前）。全員を止めるときは管理者が管理設定の `env` に足す（効くことを導入時に実機で確かめる）。それも効かない旧版では `enabledPlugins` の `mitsuishi-dev@mitsuishi` を false にする。
 
 ログ: `~/.claude/mitsuishi-dev/hooks.log` に拒否と失敗を 1 行ずつ（時刻・フック・識別子・ツール・対象）。1500 行を超えたら最後の 1000 行に切り詰める（失敗は無視）。PC の中だけに置き、対象のパスはそのまま残す。
 

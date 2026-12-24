@@ -156,6 +156,20 @@ LONGP="$OUTSIDE/$(rep a 4200)/x.ts"
 check "切り詰められたパス（4096 文字超）は止める（git の外でも）" guard-planner-edit deny "$(E1 "$LONGP")"
 t "切り詰めたパスは MITSUISHI-EDIT-002" 'reason | grep -q "^\[MITSUISHI-EDIT-002\]"' "$(reason | head -c 300)"
 
+# 計画の作業用ファイル（.gstack/tmp/ の下）は EDIT-001 で止めない
+WF() { printf '{%s,"cwd":"%s","tool_name":"Write","tool_input":{"file_path":"%s","content":"a\\nb\\nc\\n"}}' "$SID" "$(jstr "$REPO")" "$(jstr "$1")"; }
+for f in .gstack/tmp/gate.json app/.gstack/tmp/autoplan/tasks-1.jsonl .gstack/tmp/mock.html; do
+  check "$f の Write は許可（絶対パス）" guard-planner-edit allow "$(WF "$REPO/$f")"
+  check "$f の Write は許可（相対パス）" guard-planner-edit allow "$(WF "$f")"
+done
+for f in .gstack/tmp/../../src/a.ts .gstack/plans/a.json .gstack/tmp x.gstack/tmp/a.ts .gstack/tmpx/a.ts gstack/tmp/a.ts; do
+  check "$f の Write は拒否" guard-planner-edit deny "$(WF "$REPO/$f")"
+  t "  識別子は EDIT-001" 'reason | grep -q "^\[MITSUISHI-EDIT-001\]"' "$(reason)"
+done
+check ".gstack/tmp の下の .claude/settings.json は拒否" guard-planner-edit deny "$(WF "$REPO/.gstack/tmp/.claude/settings.json")"
+t "  識別子は EDIT-002" 'reason | grep -q "^\[MITSUISHI-EDIT-002\]"' "$(reason)"
+check ".gstack/tmp の下でも切り詰めたパスは拒否" guard-planner-edit deny "$(WF "$REPO/.gstack/tmp/$(rep a 4200).ts")"
+
 # git の判定
 check "git の外（CSV の Write）は許可" guard-planner-edit allow \
   "{$SID,\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$(jstr "$OUTSIDE/data.csv")\",\"content\":\"a,b\\n1,2\\n3,4\\n\"}}"
@@ -431,8 +445,50 @@ check "4096 文字を超えるコマンドは拒否" guard-bash deny "$(BX execu
 check "ui-executor も対象" guard-bash deny "$(BX ui-executor 'npm test | grep x')"
 check "mitsuishi-dev:executor（名前空間つき）も対象" guard-bash deny "$(BX mitsuishi-dev:executor 'npm test | grep x')"
 check "mitsuishi-dev:ui-executor（名前空間つき）も対象" guard-bash deny "$(BX mitsuishi-dev:ui-executor 'a && b')"
-check "メインの Bash は止めない" guard-bash allow "$(BX "" 'npm test | grep x')"
+# BM <session_id> <コマンド> [<最上位に足す JSON>] : 改行も JSON に埋め込める Bash の入力（既定はメイン）
+BM() {
+  local s; s="$(jstr "$2")"; s="${s//$'\n'/\\n}"
+  printf '{"session_id":"%s",%s"tool_name":"Bash","tool_input":{"command":"%s","description":"d"}}' "$1" "$3" "$s"
+}
+NL=$'\n'
+check "宣言していないセッションのメインの Bash は止めない" guard-bash allow "$(BM nodecl 'npm test | grep x')"
 check "ほかのサブエージェント（Explore）は止めない" guard-bash allow "$(BX Explore 'npm test | grep x')"
+# 宣言したセッションのメイン（MITSUISHI-BASH-002）: cd に続きをつないだ形・繰り返し・sed -i だけ
+MAIN_NG=('cd app && npm test' 'cd app; npm test' "cd app${NL}npm test" 'cd "a b" 2>/dev/null && ls' 'cd $(git rev-parse --show-toplevel) && ls' \
+         'cd "$(dirname "$0")" && ls' 'git status && cd app && ls' "git status${NL}cd app && ls" 'true || cd app && ls' 'true | cd app && ls' '(cd app && ls)' \
+         "cd app && \\${NL}  ls" "git status && \\${NL}  cd app && ls" "cd app && cat <<'EOF'${NL}x${NL}EOF" 'cd app && cat .gstack/tmp/a.json' "# don't${NL}cd app && ls" \
+         'for f in a b; do echo $f; done' "for f in a b${NL}do${NL}echo \$f${NL}done" 'ls | while read -r f; do echo "$f"; done' 'until test -e x; do sleep 1; done' \
+         'for ((i=0;i<3;i++)); do echo $i; done' 'for f in $(ls); do echo $f; done' 'git status; for f in a; do echo $f; done' \
+         'sed -i s/a/b/ a.ts' "sed -Ei 's/a/b/' a.ts" 'sed -i.bak s/a/b/ a.ts' 'sed --in-place s/a/b/ a.ts' "sed 's/a;b/c/' -i a.ts" 'git status && sed -i s/a/b/ a.ts')
+for c in "${MAIN_NG[@]}"; do
+  check "宣言ありのメインは拒否: ${c//$NL/⏎}" guard-bash deny "$(BM t "$c")"
+  t "  識別子は BASH-002" 'reason | grep -q "^\[MITSUISHI-BASH-002\]"' "$(reason)"
+  check "宣言なしのメインは許可: ${c//$NL/⏎}" guard-bash allow "$(BM nodecl "$c")"
+done
+for c in 'cd app' 'cd "a b"' 'cd app;' "cd app${NL}" 'cd app | cat' '(cd app)' 'npm test | grep x' 'npm test && npx tsc --noEmit' 'npm test; echo $?' 'echo $(git rev-parse HEAD)' \
+         'D=$(cd app && pwd)' 'echo "$(cd app && pwd)"' "git status${NL}git diff" 'echo cd app && ls' 'git commit -m "cd app && ls; for f in a; do x; done"' "git commit -m 'x; cd app && ls'" \
+         "git commit -m \"題${NL}${NL}cd app && ls${NL}for f in a; do x; done${NL}sed -i x\"" "cat <<'EOF'${NL}cd app && ls${NL}for f in a; do x; done${NL}sed -i s/a/b/ x${NL}EOF" \
+         "git commit -m \"\$(cat <<'EOF'${NL}don't cd${NL}cd app && ls${NL}for f in a; do x; done${NL}EOF${NL})\"" "git status # cd app && ls" "# for x${NL}git status" \
+         'grep -n "sed -i" x' "grep -n 'sed -i' x; ls" 'echo sed -i' 'sed -n 1,40p a.ts | grep -i x' "sed 's/ -i / x /' a.ts" 'sed -n -f script.sed a.ts' 'echo for a; echo do b' 'grep -rn for src; ls' \
+         'cdk deploy && ls' "if test -d app; then${NL}cd app${NL}fi" 'cd ~/.claude/skills/gstack && ls' 'for f in a b; do gstack-config get $f; done' 'cd app && ~/.claude/skills/gstack/bin/gstack-slug'; do
+  check "宣言ありのメインでも許可: ${c//$NL/⏎}" guard-bash allow "$(BM t "$c")"
+done
+check "宣言ありでも Explore は cd の連結を止めない" guard-bash allow "$(BX Explore 'cd app && ls')"
+check "既定が有効（印なし）: メインの cd の連結は拒否" guard-bash deny "$(BM nodecl 'cd app && ls')" MITSUISHI_DEFAULT=full
+check "宣言ありでも実行役は拒否（cd の連結）" guard-bash deny "$(BX executor 'cd app && ls')"
+t "実行役は BASH-001 のまま" 'reason | grep -q "^\[MITSUISHI-BASH-001\]"' "$(reason)"
+check "実行役は gstack を含む連結も拒否" guard-bash deny "$(BX executor 'cd app && gstack-slug')"
+check "メインは長さだけでは止めない（4096 文字超）" guard-bash allow "$(BM t "echo $(rep a 4200)")"
+S0=$(now)
+check "メインの 4096 文字超でも読めた範囲の cd の連結は拒否" guard-bash deny "$(BM t "cd app && echo $(rep a 4200)")"
+check "メインの 4096 文字超で、読めた範囲に無ければ許可" guard-bash allow "$(BM t "echo $(rep 'for ' 1100); cd app && ls")"
+t "長いコマンドの判定は 2 本で 5 秒以内" '[ $(( $(now) - S0 )) -le 5 ]' "$(( $(now) - S0 )) 秒"
+check "MITSUISHI_HOOKS_OFF=bash でメインの分も止まる" guard-bash allow "$(BM t 'cd app && ls')" MITSUISHI_HOOKS_OFF=bash
+check "メインの拒否文" guard-bash deny "$(BM t "cd app${NL}npm test")"
+R=$(reason)
+t "メインの拒否文は 3 行・直し方・止めたもの・止め方を書かない" \
+  '[ "$(printf "%s" "$R" | grep -o "\\\\n" | wc -l | tr -d " ")" = 2 ] && printf "%s" "$R" | grep -q "git -C <dir>" && printf "%s" "$R" | grep -q "npm --prefix <dir>" && printf "%s" "$R" | grep -q "cd <dir> だけを 1 本で打ち、次の 1 本で本体を打つ（単独の cd は通る）" && printf "%s" "$R" | grep -q "止めたもの: メインの Bash で cd app npm test（.*bash -c などで包んで回避しないこと" && ! printf "%s" "$R" | grep -q MITSUISHI_HOOKS_OFF' "$R"
+t "メインの拒否は hooks.log に 1 行" 'tail -n 1 "$HLOG" | awk -F"\t" "NF==5 && \$2==\"bash\" && \$3==\"MITSUISHI-BASH-002\" && \$4==\"Bash\"" | grep -q "cd app npm test"'
 check "宣言していないセッションでも実行役は止める" guard-bash deny \
   "{\"agent_id\":\"a1\",\"agent_type\":\"executor\",\"session_id\":\"nodecl\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"a && b\"}}"
 check "Bash 以外のツールは見ない" guard-bash allow \

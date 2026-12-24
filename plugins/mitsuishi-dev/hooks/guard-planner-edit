@@ -9,7 +9,8 @@
 #     または MITSUISHI_DEFAULT=full で /mitsuishi-dev:light の印が無い。lib/common.sh の is_full）だけが対象。EDIT-002 は印に関係なく止める
 #   - サブエージェント内（入力の最上位に agent_id がある）は通す
 #   - 文書（*.md・*.markdown、ファイル名がちょうど VERSION・CHANGELOG・TODOS か、それに .md・.txt が付いたもの）は通す。
-#     パスを切り詰めて読んだときは文書の例外に入れない
+#   - 計画の作業用ファイル（正規化した後のパスに /.gstack/tmp/ を含むもの）は通す
+#     パスを切り詰めて読んだときは、この 2 つの例外に入れない
 #   - 軽微な修正の例外: Edit で old_string / new_string がどちらも 2 行以内かつ 300 バイト以内なら通す（replace_all は除く）
 #     MultiEdit は各 edit の行数（old と new の多い方）の合計が 2 行以内かつバイト数の合計が 300 バイト以内なら通す
 #   - git のリポジトリの外のファイルは通す。git が無い・判定に失敗したときも通す（ログに 1 行）
@@ -80,12 +81,14 @@ if [ -n "$CFG" ]; then
     "止めたもの: ${TOOL} で ${REPLY}（${CFG}。git の内外・行数・文書かどうかに関係なく止める）。"
 fi
 
-# ── 文書は通す（切り詰めて読んだパスは例外に入れない） ──
+# ── 文書と計画の作業用ファイルは通す（切り詰めて読んだパスは例外に入れない） ──
 if [ "$TRUNC" != 1 ]; then
   lower "${FP##*/}"
   case "$REPLY" in
     *.md|*.markdown|version|changelog|todos|version.txt|changelog.txt|todos.txt) exit 0 ;;
   esac
+  # 計画の作業用ファイル（.gstack/tmp/ の下。正規化した後のパスで見る）
+  case "$LP" in */.gstack/tmp/*) exit 0 ;; esac
 fi
 
 # ── EDIT-001 は社内の決まりを宣言したセッションだけ（印の存在確認 1 回だけ） ──

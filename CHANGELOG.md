@@ -2,6 +2,7 @@
 
 `plugins/mitsuishi-dev/` を変えたら、plugin.json と marketplace.json の `version` を上げ、この先頭に 1 行足す（CI で検査）。
 
+- 2.8.0 (2026-12-24) 宣言したセッションでは、メインの Bash でも `cd` の連結・`for`/`while`/`until` の繰り返し・`sed -i` の 3 つを止める（MITSUISHI-BASH-002。gstack の道具を含むコマンド・パイプ・$(…)・heredoc は通す。実行役への MITSUISHI-BASH-001 は変えない）。計画の作業用ファイル（`.gstack/tmp/` の下）は MITSUISHI-EDIT-001 で止めない
 - 2.7.1 (2026-12-23) 上流の固定を上げる: gstack fab7520→f753977
 - 2.7.0 (2026-12-22) 社内の決まりの週 1 回の見直しを追加（スキル workflow のパッケージに手順 review.md と入口スクリプト scripts/review-facts.mjs）。フックの記録・メモの再発・会話の記録を数え、決まりを良くする案を表で出す（自動では書き換えない。会話の本文・引数・メモの本文は出さない）。session-start は前回から 7 日以上（または一度も無い）で node があるとき、宣言の有無に関係なく 1 段落で促す
 - 2.6.0 (2026-12-22) 実行役が打ってよいコマンドを決まった形（読むだけの git・grep・sed -n・npm test --prefix・npx tsc --noEmit -p・npx eslint・検査の入口スクリプト 1 本）に絞った（許可の確認で実行役が止まる事故が 13 回続いたため）。ワークフロー規則の節を禁止の一覧から許可の型に書き換え、executor・ui-executor の本文にも同じ型を入れた。フック guard-bash を追加: 実行役の Bash で連結（&&・||・;・|）・$(・バッククォート・heredoc・複数行・sed -i を止める（MITSUISHI-BASH-001。宣言の有無に関係なく。MITSUISHI_HOOKS_OFF に bash を追加）。デザインのスキル 2 つ（design プラグインの design-critique・accessibility-review・design-system・ux-copy と web-typography）を、フロントエンドの決まり・ui-executor・/design-review と /autoplan の段の決まりに組み込んだ
