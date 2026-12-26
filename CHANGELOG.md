@@ -2,6 +2,7 @@
 
 `plugins/mitsuishi-dev/` を変えたら、plugin.json と marketplace.json の `version` を上げ、この先頭に 1 行足す（CI で検査）。
 
+- 2.8.1 (2026-12-26) 上流の固定を上げる: gstack f753977→5e799b6
 - 2.8.0 (2026-12-24) 宣言したセッションでは、メインの Bash でも `cd` の連結・`for`/`while`/`until` の繰り返し・`sed -i` の 3 つを止める（MITSUISHI-BASH-002。gstack の道具を含むコマンド・パイプ・$(…)・heredoc は通す。実行役への MITSUISHI-BASH-001 は変えない）。計画の作業用ファイル（`.gstack/tmp/` の下）は MITSUISHI-EDIT-001 で止めない
 - 2.7.1 (2026-12-23) 上流の固定を上げる: gstack fab7520→f753977
 - 2.7.0 (2026-12-22) 社内の決まりの週 1 回の見直しを追加（スキル workflow のパッケージに手順 review.md と入口スクリプト scripts/review-facts.mjs）。フックの記録・メモの再発・会話の記録を数え、決まりを良くする案を表で出す（自動では書き換えない。会話の本文・引数・メモの本文は出さない）。session-start は前回から 7 日以上（または一度も無い）で node があるとき、宣言の有無に関係なく 1 段落で促す
